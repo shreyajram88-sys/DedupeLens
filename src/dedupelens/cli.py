@@ -304,17 +304,74 @@ def run_web(
     return 0
 
 
-def run_online(host_names: list[str], host: str, port: int, data_dir: Path) -> int:
+def run_website(args: argparse.Namespace) -> int:
+    from .api.sign_in import SignInError
+
+    data_dir = default_data_dir()
+    try:
+        if args.command == "set-up-sign-in":
+            return run_set_up_sign_in(data_dir)
+        return run_online(args.domain, args.host, args.port, args.proxies, data_dir)
+    except SignInError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+
+def run_online(
+    host_names: list[str] | None, host: str, port: int, proxies: int, data_dir: Path
+) -> int:
     import uvicorn
 
     from .api.online import create_online_app
+    from .api.sign_in import SignIn, SignInError, load_settings
 
-    names = ", ".join(host_names)
-    print(f"DedupeLens online is starting on port {port}, for {names}.")
-    print("Visitors can only check files they upload. Press Ctrl+C to stop it.")
-    app = create_online_app(data_dir / "visitors", host_names)
+    is_public = host_names is not None
+    names = host_names or ["127.0.0.1", "localhost"]
+    address = f"https://{names[0]}" if is_public else f"http://127.0.0.1:{port}"
+    settings = load_settings(data_dir)
+    if settings is None and is_public:
+        raise SignInError("A public site needs sign-in. Run: dedupelens set-up-sign-in")
+    sign_in = SignIn(settings, address) if settings else None
+    print(f"DedupeLens online is starting at {address}")
+    print(f"Sign-in: {settings.issuer if settings else 'not set up, so visitors are guests'}")
+    print("Keep this window open while you use it. Press Ctrl+C to stop it.")
+    app = create_online_app(data_dir / "visitors", names, sign_in, proxies)
     # "Server: uvicorn" would only help someone looking for a way in.
-    uvicorn.run(app, host=host, port=port, log_level="warning", server_header=False)
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        log_level="warning",
+        server_header=False,
+        proxy_headers=False,  # We read them ourselves, more strictly.
+        limit_concurrency=200,
+    )
+    return 0
+
+
+def run_set_up_sign_in(data_dir: Path) -> int:
+    from .api.sign_in import Settings, SignIn, SignInError, save_settings, tidy_address
+
+    print("Copy these from your sign-in service. The README explains where they are.")
+    try:
+        while True:
+            issuer = tidy_address(input("1. Domain (such as yourname.kinde.com): "))
+            try:
+                SignIn(Settings(issuer, "", ""), "http://127.0.0.1").connect()
+                break
+            except SignInError as error:
+                print(f"   {error}")
+                print("   Check the domain and try again, or press Ctrl+C to stop.")
+        print(f"   Reached {issuer}")
+        while not (client_id := input("2. Client ID: ").strip()):
+            print("   This cannot be empty.")
+        while not (secret := getpass("3. Client secret (stays hidden, then Enter): ").strip()):
+            print("   Nothing arrived. Paste it again, then press Enter.")
+    except (EOFError, KeyboardInterrupt):
+        raise SignInError("Stopped. Nothing was saved.") from None
+    path = save_settings(data_dir, Settings(issuer, client_id, secret))
+    print(f"Saved in {path}")
+    print("That file holds your secret, so don't share it. Next: dedupelens online")
     return 0
 
 
@@ -401,6 +458,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     online.add_argument("--host", default="127.0.0.1", help="address to listen on")
     online.add_argument("--port", type=int, default=8400)
+
+    online.add_argument(
+        "--proxies",
+        type=int,
+        choices=range(6),
+        default=0,
+        help="how many of your host's servers are in front of this one (often 1)",
+    )
+
+    commands.add_parser(
+        "set-up-sign-in", help="connect the online version to a sign-in service"
+    )
     return parser
 
 
@@ -414,9 +483,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")
 
     try:
-        if args.command == "online":
-            names = args.domain or ["127.0.0.1", "localhost"]
-            return run_online(names, args.host, args.port, default_data_dir())
+        if args.command in ("online", "set-up-sign-in"):
+            return run_website(args)
         if args.command == "web":
             open_browser = not args.no_browser
             if args.demo:

@@ -184,6 +184,8 @@ Indexes: `files(scan_id, size_bytes, sha256)`, `similar_pairs(scan_id, score)` a
 | `POST` | `/api/cleanup/preview` | Create a dry-run plan |
 | `POST` | `/api/cleanup/{plan_id}/confirm` | Execute that plan |
 | `GET` | `/api/about` | Whether this is the online version |
+| `GET` | `/sign-in`, `/sign-in/callback` | Online only: go to the sign-in service, and come back |
+| `POST` | `/api/sign-out` | Online only: end this visit |
 | `DELETE` | `/api/my-files` | Online only: delete the visitor's files and history |
 | `GET` | `/api/actions` | Everything that can still be undone |
 | `POST` | `/api/actions/{id}/restore` | Restore from quarantine, or undo a link |
@@ -211,7 +213,12 @@ Slow work (scans, comparisons, cleanups) runs as a background job, one at a time
 - Limits: 200 MB and one job per visitor, 100 visitors and 2 GB in total.
 - Spaces are deleted after an hour without use, on request, and at every start. A space that is still in use is deleted as soon as its work ends.
 - It must run as one process, because the spaces are remembered in memory.
-- Before it is public it needs sign-in, limits per address, and a time limit for each job.
+- Sign-in uses OpenID Connect: the authorization code flow with PKCE, `state` and `nonce`. An outside service checks who people are, so no passwords are handled. People are told apart by the service's permanent ID, not by email. Names, emails and sessions are kept in memory only, for up to a day.
+- `--domain` is refused until sign-in is set up.
+- Files are scanned and compared in a separate process with a two-minute limit and, on Linux, 1 GB of memory. Python cannot stop a thread, but a process can be stopped at any time. The process is not given the sign-in secret. It limits damage, but it is not a full sandbox: it runs as the same user as the server.
+- Requests are limited to 1,200 a minute and 60 sign-ins per 10 minutes for each internet address. Uploads and comparisons are limited to 60 an hour for each person and 300 for each address.
+- `X-Forwarded-For` is used only with `--proxies`, and only the part that the host's own servers added, because visitors can send that header too.
+- Before it is public it needs a host and a test with a real sign-in service.
 
 ## 10. Phases
 
@@ -238,7 +245,7 @@ Resume bullets, using only measured values:
 
 - Built a file deduplication tool in Python, FastAPI and SQLite that scanned **10,000 files (974 MB)** in **0.77 seconds** and hashes a 1 GB file using **137 KB** of Python memory.
 - Developed near-duplicate detection with TF-IDF and RapidFuzz, reaching an average **F1 of 0.92** on five unseen synthetic datasets each.
-- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **283 automated tests** on Windows and Linux.
+- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **333 automated tests** on Windows and Linux.
 
 ## 12. Development constraints
 

@@ -3,6 +3,7 @@
 import os
 import secrets
 import shutil
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -17,20 +18,19 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from ..database import ScanSummary, StoredFile
 from ..metrics import deduplication_ratio
 from ..resolver import CleanupError, NotFoundError
-from ..samples import build_files
-from ..scanner import ScanError
 from ..service import CleanupPlan, Outcome, Service
-from ..similarity import SimilarPair
-from ..similarity.extract import LOCKED
+from . import isolated, tasks
 from .jobs import Job, JobRunner, TooBusy
 from .security import FolderNotAllowed, guard_requests, resolve_allowed, safe_file_name
+from .tasks import describe_error, describe_pairs
 
 STATIC = Path(__file__).parent / "static"
 MAX_GROUPS_SHOWN = 500
-MAX_PAIRS_SHOWN = 200
 MAX_UPLOADED_FILES = 200
 MAX_PLANS_REMEMBERED = 50
 CONFIRMATION_WORD = "DELETE"
+# Opening a huge photo can take hundreds of megabytes, so only two at a time.
+photo_turns = threading.Semaphore(2)
 SAMPLES_PREFIX = "samples-"
 
 
@@ -88,6 +88,9 @@ def create_app(
     allowed = [Path(folder).resolve() for folder in allowed_folders]
     jobs = jobs or JobRunner()
     plans: dict[str, CleanupPlan] = {}
+
+    # Strangers' files are read in a separate process, which can be stopped.
+    run_task = isolated.run if online else tasks.run
 
     def open_service() -> Service:
         return Service(data_dir, recover=False)
@@ -167,12 +170,7 @@ def create_app(
     @app.post("/api/scans", status_code=202)
     def start_scan(body: ScanRequest) -> Job:
         folder = _existing_folder(body.folder, allowed)
-        return jobs.start(lambda: scan(folder))
-
-    def scan(folder: Path) -> dict:
-        with open_service() as service:
-            scan_id, _ = service.scan(folder)
-        return {"scan_id": scan_id}
+        return jobs.start(lambda: run_task("scan", data_dir, folder=str(folder)))
 
     @app.post("/api/uploads", status_code=202)
     def upload(files: list[UploadFile]) -> Job:
@@ -184,7 +182,7 @@ def create_app(
         folder.mkdir(parents=True)
         for file in files:
             _save_upload(file, folder)
-        return jobs.start(lambda: scan(folder))
+        return jobs.start(lambda: run_task("scan", data_dir, folder=str(folder)))
 
     @app.post("/api/samples", status_code=202)
     def load_samples() -> Job:
@@ -192,14 +190,7 @@ def create_app(
         with open_service() as service:
             folder = service.uploads_dir / f"{SAMPLES_PREFIX}{secrets.token_hex(8)}"
 
-        def write_and_scan() -> dict:
-            for name, data in build_files().items():
-                path = folder / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-            return scan(folder)
-
-        return jobs.start(write_and_scan)
+        return jobs.start(lambda: run_task("samples", data_dir, folder=str(folder)))
 
     @app.get("/api/jobs/{job_id}")
     def get_job(job_id: str) -> Job:
@@ -232,7 +223,7 @@ def create_app(
                 "duplicate_count": sum(len(group) - 1 for group in groups),
                 "ratio": deduplication_ratio(unique + left, left),
                 "errors": [
-                    _describe_error(service, error, Path(scan.root_path))
+                    describe_error(service, error, Path(scan.root_path))
                     for error in service.scan_errors(scan_id)
                 ],
             }
@@ -264,23 +255,17 @@ def create_app(
             # One long scan would keep every other visitor waiting.
             raise HTTPException(400, "That is only in the version for your own computer")
 
-        def compare() -> dict:
-            with open_service() as service:
-                root = Path(service.get_scan(scan_id).root_path)
-                result = service.find_similar(
-                    scan_id, options.meaning, options.passwords, options.read_scans
-                )
-                may_open = [*allowed, service.uploads_dir]
-                skipped = [_describe_error(service, e, root) for e in result.skipped]
-            return {
-                **_describe_pairs(result.pairs, root, may_open),
-                "skipped": skipped,
-                "locked": sum(error.message == LOCKED for error in result.skipped),
-            }
-
         with open_service() as service:
             service.get_scan(scan_id)  # Give a 404 now rather than a failed job.
-        return jobs.start(compare)
+        return jobs.start(
+            lambda: run_task(
+                "compare",
+                data_dir,
+                scan_id=scan_id,
+                **options.model_dump(),
+                allowed=[str(path) for path in allowed],
+            )
+        )
 
     @app.get("/api/scans/{scan_id}/similar")
     def get_similar(scan_id: int) -> dict:
@@ -288,7 +273,7 @@ def create_app(
         with open_service() as service:
             root = Path(service.get_scan(scan_id).root_path)
             return {
-                **_describe_pairs(
+                **describe_pairs(
                     service.saved_pairs(scan_id), root, [*allowed, service.uploads_dir]
                 ),
                 "skipped": [],
@@ -310,7 +295,8 @@ def create_app(
         # The file may have been swapped for a link to somewhere else since the scan.
         path = resolve_allowed(str(path), may_open)
         try:
-            data = make_thumbnail(path)
+            with photo_turns:
+                data = make_thumbnail(path)
         except Exception:  # Moved, deleted or damaged since the scan.
             raise NotFoundError("That photo can no longer be opened") from None
         return Response(data, media_type="image/jpeg")
@@ -439,68 +425,11 @@ def _describe_scan(service: Service, scan: ScanSummary) -> dict[str, Any]:
     }
 
 
-def _describe_error(service: Service, error: ScanError, root: Path) -> dict[str, str]:
-    path = Path(error.path)
-    # Where uploads are kept means nothing to the user, and online it is private.
-    if service.is_upload(path) and path != root:
-        path = path.relative_to(root)
-    return {"path": str(path), "message": error.message}
-
-
 def _describe_file(file: StoredFile, root: Path) -> dict[str, Any]:
     return {
         "id": file.id,
         "name": str(file.path.relative_to(root)),
         "modified_ms": file.modified_ns // 1_000_000,
-    }
-
-
-def _photo_details(path: str, may_open: list[Path]) -> str:
-    from ..similarity.photos import describe_photo
-
-    try:
-        return describe_photo(resolve_allowed(path, may_open))
-    except Exception:  # The details are a bonus, so leave them out if anything fails.
-        return ""
-
-
-def _describe_pairs(
-    pairs: list[SimilarPair], root: Path, may_open: list[Path]
-) -> dict[str, Any]:
-    def side(reference: str, text: str) -> dict[str, Any]:
-        path, marker, row = reference.rpartition("#row=")
-        if not marker:
-            path = reference
-        return {
-            "file": str(Path(path).relative_to(root)),
-            "row": int(row) if marker else None,
-            "text": text,
-        }
-
-    def text(pair: SimilarPair, reference: str, saved: str) -> str:
-        return _photo_details(reference, may_open) if pair.kind == "photo" else saved
-
-    def describe(chosen: list[SimilarPair]) -> list[dict[str, Any]]:
-        return [
-            {
-                "kind": pair.kind,
-                "score": pair.score,
-                "left": side(pair.left, text(pair, pair.left, pair.left_text)),
-                "right": side(pair.right, text(pair, pair.right, pair.right_text)),
-            }
-            for pair in chosen[:MAX_PAIRS_SHOWN]
-        ]
-
-    similar = [pair for pair in pairs if pair.kind in ("document", "row")]
-    photos = [pair for pair in pairs if pair.kind == "photo"]
-    related = [pair for pair in pairs if pair.kind == "related"]
-    return {
-        "total": len(similar),
-        "pairs": describe(similar),
-        "photos_total": len(photos),
-        "photos": describe(photos),
-        "related_total": len(related),
-        "related": describe(related),
     }
 
 

@@ -77,6 +77,10 @@ async function api(url, body, options = {}) {
     );
   }
   const data = await response.json();
+  if (response.status === 401 && state.person) {
+    // The sign-in has expired, so show the first page again.
+    location.assign("/");
+  }
   if (!response.ok) {
     throw new Error(typeof data.detail === "string" ? data.detail : "That request was not valid.");
   }
@@ -846,7 +850,7 @@ function showShortcuts() {
 $("shortcuts").onclick = showShortcuts;
 document.addEventListener("keydown", (event) => {
   const typing = event.target.closest("input:not([type=checkbox], [type=radio]), select, textarea");
-  if (typing || $("dialog").open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!$("welcome").hidden || typing || $("dialog").open || event.ctrlKey || event.metaKey || event.altKey) return;
   const shortcut = SHORTCUTS[event.key.toLowerCase()];
   if (!shortcut || !allowedHere(shortcut)) return;
   event.preventDefault(); // Or the "n" would also be typed into the box.
@@ -878,9 +882,55 @@ function setUpOnline() {
     "Other visitors can't see them, and they are deleted an hour after you leave.";
 }
 
+function showAccount() {
+  const dialog = $("dialog");
+  const { name, email } = state.person;
+  dialog.replaceChildren(
+    h("h2", { id: "dialog-title", textContent: name || email || "Your account" }),
+    name && email ? h("p", { className: "muted path", textContent: email }) : "",
+    h("p", { className: "muted small", textContent: "Signing out keeps your files here for up to an hour. To remove them first, use Delete my files now." }),
+    h("div", { className: "buttons" },
+      h("button", { textContent: "Close", onclick: () => dialog.close() }),
+      h("button", {
+        className: "primary",
+        textContent: "Sign out",
+        onclick: () => {
+          dialog.close();
+          run("Signing out", async () => location.assign((await api("/api/sign-out", {})).address));
+        },
+      }),
+    ),
+  );
+  dialog.showModal();
+}
+
+function setUpAccount(person) {
+  const words = (person.name || person.email || "?").split(/\s+/);
+  const letters = words.length > 1 ? words[0][0] + words.at(-1)[0] : words[0][0];
+  $("account").textContent = letters.toUpperCase();
+  $("account").setAttribute("aria-label", `Account: ${person.name || person.email}`);
+  $("account").hidden = false;
+  $("account").onclick = showAccount;
+}
+
+const SIGN_IN_PROBLEMS = {
+  failed: "Sign-in didn't work. Please try again.",
+  cancelled: "Sign-in was cancelled.",
+};
+
 run("Loading", async () => {
-  state.online = (await api("/api/about")).online;
+  const about = await api("/api/about");
+  state.online = about.online;
+  state.person = about.person;
+  const problem = SIGN_IN_PROBLEMS[new URLSearchParams(location.search).get("sign-in")];
+  if (location.search) history.replaceState(null, "", "/"); // So a reload is clean.
   if (state.online) setUpOnline();
+  if (about.sign_in && !about.person) {
+    document.body.classList.add("signed-out");
+    $("welcome").hidden = false;
+    return problem;
+  }
+  if (about.person) setUpAccount(about.person);
   const { folders } = await api("/api/folders");
   if (folders.length === 1) $("folder").value = folders[0].path;
   const [latest] = await loadHistory();

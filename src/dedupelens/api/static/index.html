@@ -34,6 +34,7 @@
       <button id="install" class="small-button" hidden><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Install app</button>
       <a href="https://github.com/shreyajram88-sys/DedupeLens#readme" target="_blank" rel="noopener">Docs</a>
       <button id="shortcuts" class="plain">Keyboard Shortcuts</button>
+      <button id="account" class="avatar" hidden></button>
     </nav>
   </header>
 
@@ -68,6 +69,13 @@
 
     <main>
       <p id="status" role="status" hidden></p>
+      <section id="welcome" class="welcome" hidden>
+        <img src="/static/icon.svg" alt="" width="84" height="84">
+        <h2>Find out which of your files are copies</h2>
+        <p class="muted">Check photos, documents and spreadsheets from your phone or computer.</p>
+        <a class="button" href="/sign-in">Sign in or create an account</a>
+        <p class="muted small">Use Google or your email. DedupeLens never sees a password. Files you upload are kept apart from everyone else's, and deleted an hour after you leave.</p>
+      </section>
       <section id="empty" class="empty" hidden>
         <h2>Find out what is taking up space twice</h2>
         <p id="intro" class="muted">Choose a folder and scan it. You'll see every duplicate before anything is changed.</p>

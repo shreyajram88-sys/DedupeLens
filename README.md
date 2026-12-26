@@ -139,7 +139,11 @@ dedupelens online
 
 This runs DedupeLens as a website where people check files they upload. Each visitor gets a private space with its own folder, database and jobs. A space is deleted an hour after its last use, when the visitor clicks **Delete my files now**, or when the server restarts. Without `--domain`, only this computer can open it.
 
-It is **not ready to be public yet**. It still needs sign-in, limits on how often one address can connect, and a way to stop a file that takes too long to read.
+People sign in with Google or a code sent to their email, through a service such as Kinde. [Setting up sign-in](docs/SIGN_IN.md) explains how to connect one. Until you do, each browser is a separate guest, and a public address is refused.
+
+Each visitor's files are read in a separate process. If a file takes longer than two minutes, uses too much memory (on Linux) or crashes, only that check fails. There are also limits on how often one person or internet address can connect. If your host puts its own server in front of this one, add `--proxies 1`. Otherwise all visitors share one limit.
+
+It is **not public yet**. It still needs a host, and a test with a real sign-in service.
 
 ### Command line
 
@@ -208,7 +212,7 @@ The dashboard has no login, so it accepts connections from your own computer onl
 
 Passwords for locked files are used once, kept in memory only, and never saved or logged.
 
-**Do not put `dedupelens web` on the internet.** It is made for one person, so every visitor would share the same history and uploads. The online version keeps visitors apart by giving each one a separate copy of the app, found through a random cookie that scripts cannot read. It cannot open folders or change files, and it limits storage per visitor and in total.
+**Do not put `dedupelens web` on the internet.** It is made for one person, so every visitor would share the same history and uploads. The online version keeps visitors apart by giving each one a separate copy of the app, found through a random cookie that scripts cannot read. Signing in follows OpenID Connect with PKCE, and the signed answer is checked for who issued it, who it is for, its age, and which sign-in it belongs to. It cannot open folders or change files, and it limits storage per visitor and in total.
 
 ## Tests
 
@@ -216,7 +220,7 @@ Passwords for locked files are used once, kept in memory only, and never saved o
 python -m pytest
 ```
 
-There are 283 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, online visitors trying to reach each other's files, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
+There are 333 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, online visitors trying to reach each other's files, forged and reused sign-ins, files that never finish, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
 
 To run them on Linux through Docker:
 
@@ -238,4 +242,4 @@ docker build --target test .
 
 ## Built with
 
-Python, FastAPI, SQLite, scikit-learn, RapidFuzz, Pillow, pypdf, msoffcrypto-tool, Windows OCR, Tesseract, ONNX Runtime (optional), plain HTML, CSS and JavaScript, pytest and Docker. The reasoning behind each choice is in the [project specification](docs/PROJECT_SPEC.md).
+Python, FastAPI, SQLite, scikit-learn, RapidFuzz, Pillow, pypdf, msoffcrypto-tool, PyJWT, Windows OCR, Tesseract, ONNX Runtime (optional), plain HTML, CSS and JavaScript, pytest and Docker. The reasoning behind each choice is in the [project specification](docs/PROJECT_SPEC.md).

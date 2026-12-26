@@ -4,7 +4,8 @@ The dashboard was written for one person on their own computer. So each visitor 
 their own copy of it, with its own folder, database and list of jobs. Nothing is
 shared, so no page has to remember to check who owns what.
 
-A visitor is recognised by a long random cookie. The spaces are remembered in memory
+A visitor is recognised by a long random cookie. With sign-in set up, the cookie leads
+to a person, so someone sees the same space on their phone and laptop. The spaces are remembered in memory
 only, so this must run as a single process.
 """
 
@@ -21,17 +22,24 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import isolated, limits
 from .app import STATIC, add_pages, create_app
 from .jobs import JobRunner, TooBusy
+from .limits import Limiter, address_of, refuse
 from .security import guard_requests
+from .sign_in import START_SECONDS, Person, SignIn, SignInError
 
 # "__Host-" makes the browser insist that this exact site set it, over HTTPS.
 COOKIE = "__Host-dedupelens"
+START_COOKIE = "__Host-dedupelens-start"  # Only while someone is signing in.
+SESSION_SECONDS = 24 * 60 * 60
+MAX_SESSIONS = 10_000
 TOKEN = re.compile(r"[\w-]{43}", re.ASCII)
 KEEP_SECONDS = 60 * 60  # After the last request.
 SWEEP_SECONDS = 60
@@ -80,10 +88,8 @@ class Visitors:
         self._spaces: dict[str, Space] = {}
         self._leaving: list[Space] = []  # No longer reachable, but not yet deleted.
 
-    def enter(self, token: str) -> Space:
+    def enter(self, key: str) -> Space:
         """Find or make a visitor's space. Call leave() afterwards."""
-        # Only a hash is kept, so a leak of our memory would not reveal the cookies.
-        key = hashlib.sha256(token.encode()).hexdigest()
         with self._lock:
             space = self._spaces.get(key)
             if space is None:
@@ -110,9 +116,8 @@ class Visitors:
                 raise Full("DedupeLens is full right now. Please try again later.")
             space.used_bytes += size
 
-    def forget(self, token: str) -> bool:
+    def forget(self, key: str) -> bool:
         """Delete a visitor's space. False means it must wait for a running job."""
-        key = hashlib.sha256(token.encode()).hexdigest()
         with self._lock:
             space = self._spaces.pop(key, None)
             if space is None:
@@ -136,6 +141,7 @@ class Visitors:
         shutil.rmtree(self._root, ignore_errors=True)
 
     def close(self) -> None:
+        isolated.stop_all()
         self._pool.shutdown(wait=True, cancel_futures=True)
         self.clear()
 
@@ -170,8 +176,58 @@ class Visitors:
             self._leaving = [s for s in self._leaving if s not in ready or s.folder.exists()]
 
 
-def create_online_app(folder: Path, host_names: list[str]) -> FastAPI:
+class Sessions:
+    """Remembers who has signed in. A restart signs everyone out."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._people: dict[str, tuple[Person, float]] = {}
+
+    def add(self, person: Person) -> str:
+        token = secrets.token_urlsafe(32)
+        with self._lock:
+            while len(self._people) >= MAX_SESSIONS:
+                del self._people[next(iter(self._people))]  # The oldest one.
+            self._people[_hash(token)] = (person, time.monotonic())
+        return token
+
+    def find(self, token: str | None) -> Person | None:
+        if token is None:
+            return None
+        with self._lock:
+            person, since = self._people.get(_hash(token), (None, 0.0))
+            if person and time.monotonic() - since > SESSION_SECONDS:
+                del self._people[_hash(token)]
+                return None
+        return person
+
+    def remove(self, token: str | None) -> None:
+        if token is not None:
+            with self._lock:
+                self._people.pop(_hash(token), None)
+
+
+def create_online_app(
+    folder: Path,
+    host_names: list[str],
+    sign_in: SignIn | None = None,
+    proxies: int = 0,
+) -> FastAPI:
+    """Without "sign_in", every browser is a separate guest. That is for testing.
+
+    "proxies" is how many of the host's own servers stand between visitors and us.
+    """
+    limiter = Limiter()
     visitors = Visitors(folder, host_names)
+    sessions = Sessions()
+
+    def find_visitor(request: Request) -> str | None:
+        """Return the key of the visitor's space."""
+        token = _token(request)
+        if sign_in is None:
+            return token and f"guest:{_hash(token)}"
+        person = sessions.find(token)
+        return person and f"person:{person.id}"
 
     async def sweep_regularly() -> None:
         while True:
@@ -193,39 +249,58 @@ def create_online_app(folder: Path, host_names: list[str]) -> FastAPI:
     app.middleware("http")(guard_requests)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=host_names)
 
+    # Added last, so it runs first, before any upload is read.
+    @app.middleware("http")
+    async def limit_requests(request: Request, call_next) -> Response:
+        address = address_of(request.scope, proxies)
+        wait = limiter.wait_time("request", address, *limits.REQUESTS)
+        if not wait and request.url.path == "/sign-in":
+            wait = limiter.wait_time("sign-in", address, *limits.SIGN_INS)
+        if not wait and _is_check(request):
+            wait = limiter.wait_time("check", address, *limits.CHECKS_PER_ADDRESS)
+            visitor = find_visitor(request)
+            if visitor and not wait:
+                wait = limiter.wait_time("check", visitor, *limits.CHECKS)
+        return refuse(wait) if wait else await call_next(request)
+
     @app.get("/", include_in_schema=False)
     def dashboard(request: Request) -> FileResponse:
         response = FileResponse(STATIC / "index.html")
-        response.set_cookie(
-            COOKIE,
-            _token(request) or secrets.token_urlsafe(32),
-            max_age=24 * 60 * 60,
-            path="/",
-            secure=True,
-            httponly=True,
-            # Not "strict", or someone arriving from a link would get a new space.
-            samesite="lax",
-        )
+        if sign_in is None:
+            token = _token(request) or secrets.token_urlsafe(32)
+            _set_cookie(response, COOKIE, token, SESSION_SECONDS)
         return response
 
     add_pages(app)
 
+    @app.get("/api/about")
+    def about(request: Request) -> dict:
+        person = sessions.find(_token(request))
+        return {
+            "online": True,
+            "sign_in": sign_in is not None,
+            "person": person and {"name": person.name, "email": person.email},
+        }
+
+    if sign_in is not None:
+        _add_sign_in(app, sign_in, sessions)
+
     @app.delete("/api/my-files")
     def delete_my_files(request: Request) -> dict:
-        token = _token(request)
-        return {"deleted": visitors.forget(token) if token else True}
+        visitor = find_visitor(request)
+        return {"deleted": visitors.forget(visitor) if visitor else True}
 
     async def send_to_own_space(scope, receive, send) -> None:
         if scope["type"] != "http":
             return
         request = Request(scope)
-        token = _token(request)
-        if token is None:
+        visitor = find_visitor(request)
+        if visitor is None:
             message = "Your visit has ended. Reload the page to start again."
             await JSONResponse({"detail": message}, 401)(scope, receive, send)
             return
         try:
-            space = visitors.enter(token)
+            space = visitors.enter(visitor)
         except Full as error:
             await _refuse(error)(scope, receive, send)
             return
@@ -240,6 +315,79 @@ def create_online_app(folder: Path, host_names: list[str]) -> FastAPI:
 
     app.mount("/", send_to_own_space)  # Everything not listed above.
     return app
+
+
+def _is_check(request: Request) -> bool:
+    """Uploading and comparing are the expensive requests."""
+    path = request.url.path
+    return request.method == "POST" and (
+        path in ("/api/uploads", "/api/samples") or path.endswith("/similar")
+    )
+
+
+def _add_sign_in(app: FastAPI, sign_in: SignIn, sessions: Sessions) -> None:
+    def back(result: str = "") -> RedirectResponse:
+        response = RedirectResponse(f"/?sign-in={result}" if result else "/", 303)
+        _set_cookie(response, START_COOKIE, "", 0)
+        return response
+
+    @app.get("/sign-in", include_in_schema=False)
+    def start(request: Request) -> Response:
+        # Cookies belong to one address, so "localhost" must become "127.0.0.1".
+        ours = urlsplit(sign_in.our_address).netloc
+        if request.headers["host"] != ours:
+            return RedirectResponse(f"{sign_in.our_address}/sign-in", 303)
+        try:
+            address, state = sign_in.start()
+        except SignInError as error:
+            logger.warning("Sign-in could not start. %s", error)
+            return back("failed")
+        response = RedirectResponse(address, 303)
+        _set_cookie(response, START_COOKIE, state, START_SECONDS)
+        return response
+
+    @app.get("/sign-in/callback", include_in_schema=False)
+    def finish(
+        request: Request, code: str = "", state: str = "", error: str = ""
+    ) -> Response:
+        if error == "access_denied":
+            return back("cancelled")
+        try:
+            person = sign_in.finish(code, state, request.cookies.get(START_COOKIE, ""))
+        except SignInError as problem:
+            logger.warning("Sign-in failed. %s", problem)
+            return back("failed")
+        response = back()
+        # Always a new cookie, so one that an attacker planted earlier is useless.
+        _set_cookie(response, COOKIE, sessions.add(person), SESSION_SECONDS)
+        return response
+
+    @app.post("/api/sign-out")
+    def sign_out(request: Request, response: Response) -> dict:
+        sessions.remove(_token(request))
+        _set_cookie(response, COOKIE, "", 0)
+        try:
+            return {"address": sign_in.sign_out_address()}
+        except SignInError:
+            return {"address": "/"}
+
+
+def _set_cookie(response: Response, name: str, value: str, seconds: int) -> None:
+    response.set_cookie(
+        name,
+        value,
+        max_age=seconds,
+        path="/",
+        secure=True,
+        httponly=True,
+        # Not "strict", or someone arriving from a link would look like a stranger.
+        samesite="lax",
+    )
+
+
+def _hash(token: str) -> str:
+    """Only hashes are kept, so a leak of our memory would not reveal the cookies."""
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def _token(request: Request) -> str | None:

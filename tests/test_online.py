@@ -301,4 +301,6 @@ def test_slow_features_are_off_online(alice, monkeypatch):
 
 
 def test_page_is_told_which_version_it_is(alice):
-    assert alice.get("/api/about").json() == {"online": True}
+    assert alice.get("/api/about").json() == {
+        "online": True, "sign_in": False, "person": None,
+    }
