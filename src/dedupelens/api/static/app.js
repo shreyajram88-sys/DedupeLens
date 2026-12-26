@@ -70,7 +70,11 @@ async function api(url, body, options = {}) {
     response = await fetch(url, options);
   } catch {
     setReady("offline", "Not connected");
-    throw new Error("Can't reach DedupeLens. Is it still running in the terminal?");
+    throw new Error(
+      state.online
+        ? "Can't reach DedupeLens. Check your internet connection."
+        : "Can't reach DedupeLens. Is it still running in the terminal?",
+    );
   }
   const data = await response.json();
   if (!response.ok) {
@@ -154,6 +158,7 @@ async function loadHistory() {
       h("li", {}, historyButton(scan)),
     ),
   );
+  $("forget").hidden = !state.online || !scans.length;
   if (!scans.length) $("history").append(h("li", { className: "muted", textContent: "No scans yet" }));
   return scans;
 }
@@ -288,7 +293,9 @@ function drawExact(panel) {
     return;
   }
   if (state.scan.is_upload) {
-    const note = "These are temporary copies, so there is nothing to clean up. To free space, scan the real folder.";
+    const note = state.online
+      ? "DedupeLens can't change files on your device. To free space, delete the extra copies there yourself."
+      : "These are temporary copies, so there is nothing to clean up. To free space, scan the real folder.";
     panel.replaceChildren(
       h("p", { className: "toolbar muted", textContent: note }),
       ...state.groups.map((group) => drawGroup(group, null)),
@@ -349,7 +356,9 @@ function drawAllClear() {
     h("h2", { textContent: title }),
     h("p", { className: "muted path", textContent: `No two files in ${folder} have the same content.` }),
     h("div", { className: "actions" },
-      h("button", { onclick: focusFolder }, icon("folder-plus"), "Scan another folder"),
+      state.online
+        ? h("button", { onclick: () => $("upload").click() }, icon("file-up"), "Check more files")
+        : h("button", { onclick: focusFolder }, icon("folder-plus"), "Scan another folder"),
       h("button", { className: "link", onclick: loadSamples }, "Load sample duplicates"),
     ),
   );
@@ -557,13 +566,13 @@ function drawSimilar(panel) {
   );
   panel.replaceChildren(
     h("div", { className: "toolbar" }, h("p", { className: "muted", textContent: intro }), h("span", { className: "push" }), start),
-    h("div", { className: "toolbar" },
+    h("div", { className: "toolbar laptop-only" },
       h("label", {}, useMeaning, "Also look for related documents with the AI model"),
       state.meaningReady
         ? ""
         : h("span", { className: "muted small", textContent: "Optional, and not set up here. The README explains how." }),
     ),
-    h("div", { className: "toolbar" },
+    h("div", { className: "toolbar laptop-only" },
       h("label", {}, useScans, "Read scanned PDFs too"),
       h("span", { className: "muted small", textContent: state.scansReady ? "Slower: expect a few pages a second." : "Needs Windows, or Tesseract and Poppler." }),
     ),
@@ -733,6 +742,27 @@ $("scan-form").onsubmit = (event) => {
   event.preventDefault();
   scanFolder($("folder").value.trim());
 };
+$("forget").onclick = () =>
+  openDialog({
+    title: "Delete my files now",
+    note: "This deletes every file you uploaded and your history here. The files on your device are not touched.",
+    list: state.history.map((scan) =>
+      h("li", { textContent: `${scan.folder}, ${count(scan.files_scanned, "file")}, ${formatDate(scan.started_at)}` }),
+    ),
+    confirmLabel: "Delete",
+    onConfirm: () =>
+      run("Deleting your files", async () => {
+        const { deleted } = await api("/api/my-files", undefined, { method: "DELETE" });
+        Object.assign(state, { scan: null, groups: [], tab: "exact", similar: null, passwords: [] });
+        $("results").hidden = $("tabs").hidden = true;
+        for (const name of tabNames) $(`panel-${name}`).hidden = true;
+        await loadHistory();
+        $("empty").hidden = false;
+        return deleted
+          ? "Your files have been deleted."
+          : "Your files will be deleted as soon as the current check stops.";
+      }),
+  });
 $("rescan").onclick = () => scanFolder(state.scan.folder);
 $("samples").onclick = loadSamples;
 
@@ -758,7 +788,12 @@ for (const kind of ["dragenter", "dragover", "dragleave", "drop"]) {
     if (kind !== "drop") return;
     const items = [...event.dataTransfer.items];
     if (items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-      setStatus("Folders can't be dropped here. Use Browse to pick one.", "error");
+      setStatus(
+        state.online
+          ? "Folders can't be dropped here. Open the folder and select the files inside."
+          : "Folders can't be dropped here. Use Browse to pick one.",
+        "error",
+      );
     } else {
       uploadFiles(event.dataTransfer.files);
     }
@@ -792,9 +827,12 @@ const SHORTCUTS = {
   "?": ["?", "Show this list", showShortcuts],
 };
 
+// The online version has no folders and nothing to undo.
+const allowedHere = ([key]) => !state.online || !["N", "R", "3"].includes(key);
+
 function showShortcuts() {
   const dialog = $("dialog");
-  const rows = Object.values(SHORTCUTS).map(([key, label]) =>
+  const rows = Object.values(SHORTCUTS).filter(allowedHere).map(([key, label]) =>
     h("li", {}, h("span", { textContent: label }), h("kbd", { textContent: key })),
   );
   dialog.replaceChildren(
@@ -810,7 +848,7 @@ document.addEventListener("keydown", (event) => {
   const typing = event.target.closest("input:not([type=checkbox], [type=radio]), select, textarea");
   if (typing || $("dialog").open || event.ctrlKey || event.metaKey || event.altKey) return;
   const shortcut = SHORTCUTS[event.key.toLowerCase()];
-  if (!shortcut) return;
+  if (!shortcut || !allowedHere(shortcut)) return;
   event.preventDefault(); // Or the "n" would also be typed into the box.
   shortcut[2]();
 });
@@ -831,7 +869,18 @@ $("install").onclick = async () => {
   await installPrompt.prompt();
 };
 
+function setUpOnline() {
+  document.body.classList.add("online");
+  $("upload-title").textContent = "Check your files";
+  $("promise").textContent = "Private, and deleted after an hour";
+  $("intro").textContent =
+    "Choose up to 200 files (100 MB) from your phone or computer. You'll see which ones are copies. " +
+    "Other visitors can't see them, and they are deleted an hour after you leave.";
+}
+
 run("Loading", async () => {
+  state.online = (await api("/api/about")).online;
+  if (state.online) setUpOnline();
   const { folders } = await api("/api/folders");
   if (folders.length === 1) $("folder").value = folders[0].path;
   const [latest] = await loadHistory();

@@ -131,6 +131,16 @@ The dashboard can open only the folders you allow. Without `--allow`, that is yo
 
 To install it as an app, open the dashboard in Chrome or Edge and click **Install app**. The app is a window onto the dashboard, so DedupeLens must still be running on your computer. Press `?` in the dashboard for keyboard shortcuts.
 
+### Online version
+
+```text
+dedupelens online
+```
+
+This runs DedupeLens as a website where people check files they upload. Each visitor gets a private space with its own folder, database and jobs. A space is deleted an hour after its last use, when the visitor clicks **Delete my files now**, or when the server restarts. Without `--domain`, only this computer can open it.
+
+It is **not ready to be public yet**. It still needs sign-in, limits on how often one address can connect, and a way to stop a file that takes too long to read.
+
 ### Command line
 
 ```text
@@ -198,7 +208,7 @@ The dashboard has no login, so it accepts connections from your own computer onl
 
 Passwords for locked files are used once, kept in memory only, and never saved or logged.
 
-**Do not put it on the internet.** Demo mode protects your files, but every visitor would share the same history and uploads.
+**Do not put `dedupelens web` on the internet.** It is made for one person, so every visitor would share the same history and uploads. The online version keeps visitors apart by giving each one a separate copy of the app, found through a random cookie that scripts cannot read. It cannot open folders or change files, and it limits storage per visitor and in total.
 
 ## Tests
 
@@ -206,7 +216,7 @@ Passwords for locked files are used once, kept in memory only, and never saved o
 python -m pytest
 ```
 
-There are 253 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
+There are 283 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, online visitors trying to reach each other's files, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
 
 To run them on Linux through Docker:
 

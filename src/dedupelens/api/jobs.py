@@ -21,14 +21,34 @@ class Job:
     error: str = ""
 
 
-class JobRunner:
-    """Runs one job at a time, so two cleanups can never overlap."""
+class TooBusy(Exception):
+    pass
 
-    def __init__(self) -> None:
-        self._pool = ThreadPoolExecutor(max_workers=1)
+
+class JobRunner:
+    """Runs one job at a time, so two cleanups can never overlap.
+
+    The online version passes in a pool that all visitors share, and refuses a second
+    job from the same visitor until the first has finished.
+    """
+
+    def __init__(
+        self, pool: ThreadPoolExecutor | None = None, max_running: int | None = None
+    ) -> None:
+        self._pool = pool or ThreadPoolExecutor(max_workers=1)
+        self._max_running = max_running
         self._jobs: dict[str, Job] = {}
 
+    @property
+    def busy(self) -> bool:
+        return self._running() > 0
+
+    def _running(self) -> int:
+        return sum(job.status == "running" for job in list(self._jobs.values()))
+
     def start(self, work: Callable[[], Any]) -> Job:
+        if self._max_running is not None and self._running() >= self._max_running:
+            raise TooBusy("Please wait for the current check to finish")
         job = Job(secrets.token_urlsafe(12))
         self._jobs[job.id] = job
         while len(self._jobs) > MAX_JOBS_REMEMBERED:
@@ -54,5 +74,5 @@ class JobRunner:
         except Exception:
             # Details go to the terminal, not to the browser.
             logger.exception("A background job failed")
-            job.error = "Something went wrong. See the terminal for details."
+            job.error = "Something went wrong. The details are in the DedupeLens log."
             job.status = "failed"

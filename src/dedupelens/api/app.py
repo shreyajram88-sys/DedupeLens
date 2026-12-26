@@ -18,10 +18,11 @@ from ..database import ScanSummary, StoredFile
 from ..metrics import deduplication_ratio
 from ..resolver import CleanupError, NotFoundError
 from ..samples import build_files
+from ..scanner import ScanError
 from ..service import CleanupPlan, Outcome, Service
 from ..similarity import SimilarPair
 from ..similarity.extract import LOCKED
-from .jobs import Job, JobRunner
+from .jobs import Job, JobRunner, TooBusy
 from .security import FolderNotAllowed, guard_requests, resolve_allowed, safe_file_name
 
 STATIC = Path(__file__).parent / "static"
@@ -58,10 +59,34 @@ class EmptyRequest(ConfirmRequest):
     action_ids: set[int]
 
 
-def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
+def add_pages(app: FastAPI) -> None:
+    """Add the files that make up the dashboard. They are the same for everyone."""
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+    # These two make the dashboard installable. A service worker controls only the
+    # folder it is served from, so it cannot live under /static.
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest() -> FileResponse:
+        return FileResponse(
+            STATIC / "manifest.webmanifest", media_type="application/manifest+json"
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker() -> FileResponse:
+        return FileResponse(STATIC / "sw.js", media_type="text/javascript")
+
+
+def create_app(
+    data_dir: Path,
+    allowed_folders: list[Path],
+    jobs: JobRunner | None = None,
+    host_names: list[str] | None = None,
+    online: bool = False,
+) -> FastAPI:
+    """Make the dashboard for one person. The online version makes one per visitor."""
     data_dir = Path(data_dir).resolve()
     allowed = [Path(folder).resolve() for folder in allowed_folders]
-    jobs = JobRunner()
+    jobs = jobs or JobRunner()
     plans: dict[str, CleanupPlan] = {}
 
     def open_service() -> Service:
@@ -75,10 +100,15 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
         yield
         jobs.close()
 
-    app = FastAPI(title="DedupeLens", lifespan=lifespan, redoc_url=None)
+    app = FastAPI(
+        title="DedupeLens",
+        lifespan=lifespan,
+        redoc_url=None,
+        openapi_url=None if online else "/openapi.json",
+    )
     app.middleware("http")(guard_requests)
     # Added last, so it runs first.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=host_names or ["127.0.0.1", "localhost"])
 
     # --- Errors become clear messages with the right status code ---
 
@@ -91,26 +121,19 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
     add_error(CleanupError, 400)
     add_error(NotFoundError, 404)
     add_error(FolderNotAllowed, 403)
+    add_error(TooBusy, 429)
 
     # --- Pages ---
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    add_pages(app)
 
     @app.get("/", include_in_schema=False)
     def dashboard() -> FileResponse:
         return FileResponse(STATIC / "index.html")
 
-    # These two make the dashboard installable. A service worker controls only the
-    # folder it is served from, so it cannot live under /static.
-    @app.get("/manifest.webmanifest", include_in_schema=False)
-    def manifest() -> FileResponse:
-        return FileResponse(
-            STATIC / "manifest.webmanifest", media_type="application/manifest+json"
-        )
-
-    @app.get("/sw.js", include_in_schema=False)
-    def service_worker() -> FileResponse:
-        return FileResponse(STATIC / "sw.js", media_type="text/javascript")
+    @app.get("/api/about")
+    def about() -> dict:
+        return {"online": online}
 
     # --- Scans ---
 
@@ -209,7 +232,7 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
                 "duplicate_count": sum(len(group) - 1 for group in groups),
                 "ratio": deduplication_ratio(unique + left, left),
                 "errors": [
-                    {"path": str(error.path), "message": error.message}
+                    _describe_error(service, error, Path(scan.root_path))
                     for error in service.scan_errors(scan_id)
                 ],
             }
@@ -237,6 +260,9 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
     @app.post("/api/scans/{scan_id}/similar", status_code=202)
     def start_similar(scan_id: int, body: SimilarRequest | None = None) -> Job:
         options = body or SimilarRequest()
+        if online and (options.meaning or options.read_scans):
+            # One long scan would keep every other visitor waiting.
+            raise HTTPException(400, "That is only in the version for your own computer")
 
         def compare() -> dict:
             with open_service() as service:
@@ -245,12 +271,10 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
                     scan_id, options.meaning, options.passwords, options.read_scans
                 )
                 may_open = [*allowed, service.uploads_dir]
+                skipped = [_describe_error(service, e, root) for e in result.skipped]
             return {
                 **_describe_pairs(result.pairs, root, may_open),
-                "skipped": [
-                    {"path": str(error.path), "message": error.message}
-                    for error in result.skipped
-                ],
+                "skipped": skipped,
                 "locked": sum(error.message == LOCKED for error in result.skipped),
             }
 
@@ -269,8 +293,8 @@ def create_app(data_dir: Path, allowed_folders: list[Path]) -> FastAPI:
                 ),
                 "skipped": [],
                 "locked": 0,
-                "scans_ready": service.scans_ready(),
-                "meaning_ready": service.meaning_ready(),
+                "scans_ready": not online and service.scans_ready(),
+                "meaning_ready": not online and service.meaning_ready(),
             }
 
     @app.get("/api/scans/{scan_id}/photos/{number}/{side}")
@@ -413,6 +437,14 @@ def _describe_scan(service: Service, scan: ScanSummary) -> dict[str, Any]:
         "reclaimable_bytes": scan.reclaimable_bytes,
         "similar_count": scan.similar_count,
     }
+
+
+def _describe_error(service: Service, error: ScanError, root: Path) -> dict[str, str]:
+    path = Path(error.path)
+    # Where uploads are kept means nothing to the user, and online it is private.
+    if service.is_upload(path) and path != root:
+        path = path.relative_to(root)
+    return {"path": str(path), "message": error.message}
 
 
 def _describe_file(file: StoredFile, root: Path) -> dict[str, Any]:

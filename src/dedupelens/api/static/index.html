@@ -39,7 +39,7 @@
 
   <div class="layout">
     <aside>
-      <section>
+      <section class="laptop-only">
         <h2><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>New scan</h2>
         <form id="scan-form">
           <div class="field">
@@ -50,18 +50,19 @@
         </form>
       </section>
       <section>
-        <h2>Or check copies</h2>
+        <h2 id="upload-title">Or check copies</h2>
         <label id="drop" class="drop">
           <svg class="icon" aria-hidden="true"><use href="#i-file-up"/></svg>
           <b>Drop files to check copies</b>
           <span class="muted small">or click to browse</span>
           <input id="upload" type="file" multiple>
         </label>
-        <p class="pill"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Scanning is read-only</p>
+        <p class="pill"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><span id="promise">Scanning is read-only</span></p>
       </section>
       <section>
         <h2><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>History</h2>
         <ul id="history"></ul>
+        <button id="forget" class="wide" hidden>Delete my files now</button>
       </section>
     </aside>
 
@@ -69,7 +70,7 @@
       <p id="status" role="status" hidden></p>
       <section id="empty" class="empty" hidden>
         <h2>Find out what is taking up space twice</h2>
-        <p class="muted">Choose a folder and scan it. You'll see every duplicate before anything is changed.</p>
+        <p id="intro" class="muted">Choose a folder and scan it. You'll see every duplicate before anything is changed.</p>
         <button id="samples">Try it with sample files</button>
       </section>
 

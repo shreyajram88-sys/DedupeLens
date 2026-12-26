@@ -183,6 +183,8 @@ Indexes: `files(scan_id, size_bytes, sha256)`, `similar_pairs(scan_id, score)` a
 | `POST` | `/api/uploads` | Upload files into an isolated temporary folder |
 | `POST` | `/api/cleanup/preview` | Create a dry-run plan |
 | `POST` | `/api/cleanup/{plan_id}/confirm` | Execute that plan |
+| `GET` | `/api/about` | Whether this is the online version |
+| `DELETE` | `/api/my-files` | Online only: delete the visitor's files and history |
 | `GET` | `/api/actions` | Everything that can still be undone |
 | `POST` | `/api/actions/{id}/restore` | Restore from quarantine, or undo a link |
 | `POST` | `/api/quarantine/empty` | Permanently delete the listed quarantined files |
@@ -199,7 +201,17 @@ Slow work (scans, comparisons, cleanups) runs as a background job, one at a time
 - Limit uploads to 200 files and 100 MB, delete them at the next start, and never use an uploaded filename as a path.
 - Use parameterized SQL and escape filenames before displaying them.
 
-**Demo mode** (`dedupelens web --demo`) allows only generated samples and temporary uploads, and deletes both at the end. It is for one person on one computer. A public demo would also need a separate session for each visitor, because history and uploads are shared.
+**Demo mode** (`dedupelens web --demo`) allows only generated samples and temporary uploads, and deletes both at the end. It is for one person on one computer. It must not be public, because history and uploads are shared.
+
+**Online version** (`dedupelens online`) serves many visitors:
+
+- Each visitor gets a separate copy of the app, with its own folder, SQLite file, jobs and plans. The other choice was one shared database with an owner on every row. That scales further, but a single forgotten check would leak files.
+- A random `__Host-` cookie (Secure, HttpOnly, SameSite=Lax) finds the space. Only its SHA-256 hash is kept in memory.
+- No folders are allowed, so visitors can only check uploads. Cleanup, the AI model and scanned PDFs are off.
+- Limits: 200 MB and one job per visitor, 100 visitors and 2 GB in total.
+- Spaces are deleted after an hour without use, on request, and at every start. A space that is still in use is deleted as soon as its work ends.
+- It must run as one process, because the spaces are remembered in memory.
+- Before it is public it needs sign-in, limits per address, and a time limit for each job.
 
 ## 10. Phases
 
@@ -226,7 +238,7 @@ Resume bullets, using only measured values:
 
 - Built a file deduplication tool in Python, FastAPI and SQLite that scanned **10,000 files (974 MB)** in **0.77 seconds** and hashes a 1 GB file using **137 KB** of Python memory.
 - Developed near-duplicate detection with TF-IDF and RapidFuzz, reaching an average **F1 of 0.92** on five unseen synthetic datasets each.
-- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **253 automated tests** on Windows and Linux.
+- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **283 automated tests** on Windows and Linux.
 
 ## 12. Development constraints
 

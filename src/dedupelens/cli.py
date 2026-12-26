@@ -304,6 +304,20 @@ def run_web(
     return 0
 
 
+def run_online(host_names: list[str], host: str, port: int, data_dir: Path) -> int:
+    import uvicorn
+
+    from .api.online import create_online_app
+
+    names = ", ".join(host_names)
+    print(f"DedupeLens online is starting on port {port}, for {names}.")
+    print("Visitors can only check files they upload. Press Ctrl+C to stop it.")
+    app = create_online_app(data_dir / "visitors", host_names)
+    # "Server: uvicorn" would only help someone looking for a way in.
+    uvicorn.run(app, host=host, port=port, log_level="warning", server_header=False)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dedupelens", description="Find duplicate files and clean up safely."
@@ -374,6 +388,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="address to listen on (default: 127.0.0.1, so only this computer)",
     )
     web.add_argument("--no-browser", action="store_true", help="do not open a browser")
+
+    online = commands.add_parser(
+        "online", help="run a website where each visitor checks their own uploads"
+    )
+    online.add_argument(
+        "--domain",
+        action="append",
+        metavar="NAME",
+        help="address people will use, such as files.example.com; can be repeated "
+        "(default: this computer only)",
+    )
+    online.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    online.add_argument("--port", type=int, default=8400)
     return parser
 
 
@@ -387,6 +414,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")
 
     try:
+        if args.command == "online":
+            names = args.domain or ["127.0.0.1", "localhost"]
+            return run_online(names, args.host, args.port, default_data_dir())
         if args.command == "web":
             open_browser = not args.no_browser
             if args.demo:
