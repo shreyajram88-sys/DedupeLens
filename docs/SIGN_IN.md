@@ -31,7 +31,7 @@ dedupelens set-up-sign-in
 dedupelens online
 ```
 
-The first command asks for the three values, checks that it can reach the service, and saves them in `.dedupelens/sign-in.json` in your user folder. **Never share that file or the client secret, and never put them in Git.**
+The first command asks for the three values, checks with the service that they work, and saves them in `.dedupelens/sign-in.json` in your user folder. **Never share that file or the client secret, and never put them in Git.**
 
 On a server, set these instead:
 

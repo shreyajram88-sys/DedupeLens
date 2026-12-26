@@ -218,7 +218,7 @@ Slow work (scans, comparisons, cleanups) runs as a background job, one at a time
 - Files are scanned and compared in a separate process with a two-minute limit and, on Linux, 1 GB of memory. Python cannot stop a thread, but a process can be stopped at any time. The process is not given the sign-in secret. It limits damage, but it is not a full sandbox: it runs as the same user as the server.
 - Requests are limited to 1,200 a minute and 60 sign-ins per 10 minutes for each internet address. Uploads and comparisons are limited to 60 an hour for each person and 300 for each address.
 - `X-Forwarded-For` is used only with `--proxies`, and only the part that the host's own servers added, because visitors can send that header too.
-- Before it is public it needs a host and a test with a real sign-in service.
+- Google sign-in has been tested with a real Kinde account. Before it is public it needs a host.
 
 ## 10. Phases
 
@@ -245,7 +245,7 @@ Resume bullets, using only measured values:
 
 - Built a file deduplication tool in Python, FastAPI and SQLite that scanned **10,000 files (974 MB)** in **0.77 seconds** and hashes a 1 GB file using **137 KB** of Python memory.
 - Developed near-duplicate detection with TF-IDF and RapidFuzz, reaching an average **F1 of 0.92** on five unseen synthetic datasets each.
-- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **333 automated tests** on Windows and Linux.
+- Designed a reversible cleanup workflow with dry-run previews and pre-action hash checks, covered by **335 automated tests** on Windows and Linux.
 
 ## 12. Development constraints
 

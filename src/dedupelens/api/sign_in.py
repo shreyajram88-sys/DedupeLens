@@ -18,6 +18,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -36,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 
 class SignInError(Exception):
+    pass
+
+
+class WrongSecret(SignInError):
     pass
 
 
@@ -114,6 +119,20 @@ class SignIn:
             self._service = answer
         return self._service
 
+    def check_secret(self) -> None:
+        """Find a wrong client ID or secret now, not when the first visitor signs in.
+
+        A service checks who is asking before it looks at the code. So with a made-up
+        code, a good secret gets a complaint about the code instead.
+        """
+        try:
+            self._swap("made-up-code", secrets.token_urlsafe(32))
+        except WrongSecret:
+            raise
+        except SignInError as error:
+            if "invalid_grant" not in str(error):
+                raise
+
     def start(self) -> tuple[str, str]:
         """Return the service's address to visit, and the state to put in a cookie."""
         service = self.connect()
@@ -144,19 +163,22 @@ class SignIn:
             started = self._started.pop(state, None)
         if started is None or self._clock() - started.at > START_SECONDS:
             raise SignInError("This sign-in was already used, or took too long")
-        service = self.connect()
-        answer = _ask(
-            service["token_endpoint"],
+        answer = self._swap(code, started.verifier)
+        return self._read_token(answer.get("id_token", ""), started.nonce)
+
+    def _swap(self, code: str, verifier: str) -> dict[str, Any]:
+        """Swap the one-time code for a token, proving who we are with the secret."""
+        return _ask(
+            self.connect()["token_endpoint"],
             {
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": self._return_to,
                 "client_id": self._settings.client_id,
                 "client_secret": self._settings.client_secret,
-                "code_verifier": started.verifier,
+                "code_verifier": verifier,
             },
         )
-        return self._read_token(answer.get("id_token", ""), started.nonce)
 
     def _read_token(self, token: str, nonce: str) -> Person:
         assert self._keys is not None and self._service is not None
@@ -208,6 +230,16 @@ def _check_address(address: str) -> None:
         raise SignInError("The sign-in service's address must start with https://")
 
 
+def _reason(error: urllib.error.HTTPError) -> str:
+    """Read the short error code that the standard defines, such as invalid_grant."""
+    try:
+        answer = json.loads(error.read(MAX_ANSWER_BYTES))
+    except (OSError, ValueError, http.client.HTTPException):
+        return ""
+    reason = answer.get("error") if isinstance(answer, dict) else None
+    return reason if isinstance(reason, str) and reason.isidentifier() else ""
+
+
 def _ask(address: str, form: dict[str, str] | None = None) -> dict[str, Any]:
     _check_address(address)
     data = urlencode(form).encode() if form else None
@@ -217,7 +249,14 @@ def _ask(address: str, form: dict[str, str] | None = None) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             answer = json.loads(response.read(MAX_ANSWER_BYTES))
-    except (OSError, ValueError, http.client.HTTPException) as error:  # Includes refusals such as "400".
+    except urllib.error.HTTPError as error:
+        reason = _reason(error)
+        if reason == "invalid_client":
+            raise WrongSecret(
+                "The sign-in service did not accept the client ID and secret"
+            ) from None
+        raise SignInError(f"The sign-in service refused: {error.code} {reason}") from None
+    except (OSError, ValueError, http.client.HTTPException) as error:
         raise SignInError(f"The sign-in service did not answer properly: {error}") from None
     if not isinstance(answer, dict):
         raise SignInError("The sign-in service gave a strange answer")

@@ -275,6 +275,37 @@ def test_setup_asks_again_after_a_wrong_domain(data_dir, service, monkeypatch, c
     assert sign_in.load_settings(data_dir).issuer == service.issuer
 
 
+def test_setup_refuses_a_secret_that_was_pasted_twice(data_dir, service, monkeypatch, capsys):
+    """Nothing shows while pasting, so this is an easy mistake to make."""
+    answers = iter([service.issuer, "wrong-id", CLIENT_ID])
+    secrets = iter([CLIENT_SECRET, CLIENT_SECRET * 2, CLIENT_SECRET])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers, CLIENT_ID))
+    monkeypatch.setattr(cli, "getpass", lambda _: next(secrets))
+
+    assert cli.main(["set-up-sign-in"]) == 0
+
+    shown = capsys.readouterr().out
+    assert shown.count("did not accept") == 2
+    assert CLIENT_SECRET not in shown
+    assert sign_in.load_settings(data_dir).client_secret == CLIENT_SECRET
+
+
+def test_setup_saves_nothing_if_the_secret_is_never_right(data_dir, service, monkeypatch):
+    answers = iter([service.issuer, CLIENT_ID])
+
+    def answer(_):
+        try:
+            return next(answers)
+        except StopIteration:
+            raise KeyboardInterrupt from None
+
+    monkeypatch.setattr("builtins.input", answer)
+    monkeypatch.setattr(cli, "getpass", lambda _: "wrong")
+
+    assert cli.main(["set-up-sign-in"]) == 1
+    assert sign_in.load_settings(data_dir) is None
+
+
 def test_domain_can_be_pasted_without_https():
     assert sign_in.tidy_address(" yourname.kinde.com/ ") == "https://yourname.kinde.com"
     assert sign_in.tidy_address("https://x.example/") == "https://x.example"

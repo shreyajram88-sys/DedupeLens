@@ -97,11 +97,12 @@ class FakeSignIn:
         return f"{query['redirect_uri']}?{urlencode({'code': code, 'state': query['state']})}"
 
     def exchange(self, form):
+        if form["client_id"] != CLIENT_ID or form["client_secret"] != CLIENT_SECRET:
+            return 401, {"error": "invalid_client"}
         asked = self.codes.pop(form.get("code", ""), None)
         proof = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
         if (
             asked is None
-            or form["client_secret"] != CLIENT_SECRET
             or form["redirect_uri"] != asked["redirect_uri"]
             or base64.urlsafe_b64encode(proof).decode().rstrip("=") != asked["code_challenge"]
         ):

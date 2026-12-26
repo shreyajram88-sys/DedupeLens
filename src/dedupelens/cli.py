@@ -350,7 +350,14 @@ def run_online(
 
 
 def run_set_up_sign_in(data_dir: Path) -> int:
-    from .api.sign_in import Settings, SignIn, SignInError, save_settings, tidy_address
+    from .api.sign_in import (
+        Settings,
+        SignIn,
+        SignInError,
+        WrongSecret,
+        save_settings,
+        tidy_address,
+    )
 
     print("Copy these from your sign-in service. The README explains where they are.")
     try:
@@ -363,13 +370,24 @@ def run_set_up_sign_in(data_dir: Path) -> int:
                 print(f"   {error}")
                 print("   Check the domain and try again, or press Ctrl+C to stop.")
         print(f"   Reached {issuer}")
-        while not (client_id := input("2. Client ID: ").strip()):
-            print("   This cannot be empty.")
-        while not (secret := getpass("3. Client secret (stays hidden, then Enter): ").strip()):
-            print("   Nothing arrived. Paste it again, then press Enter.")
+        while True:
+            while not (client_id := input("2. Client ID: ").strip()):
+                print("   This cannot be empty.")
+            prompt = "3. Client secret (stays hidden; paste once, then Enter): "
+            while not (secret := getpass(prompt).strip()):
+                print("   Nothing arrived. Paste it again, then press Enter.")
+            settings = Settings(issuer, client_id, secret)
+            try:
+                SignIn(settings, "http://127.0.0.1").check_secret()
+                break
+            except WrongSecret as error:
+                print(f"   {error}.")
+                print(f"   The secret you pasted has {len(secret)} characters.")
+                print("   Copy both again, and paste each one only once.")
+        print("   The client ID and secret work")
     except (EOFError, KeyboardInterrupt):
         raise SignInError("Stopped. Nothing was saved.") from None
-    path = save_settings(data_dir, Settings(issuer, client_id, secret))
+    path = save_settings(data_dir, settings)
     print(f"Saved in {path}")
     print("That file holds your secret, so don't share it. Next: dedupelens online")
     return 0

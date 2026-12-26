@@ -143,7 +143,7 @@ People sign in with Google or a code sent to their email, through a service such
 
 Each visitor's files are read in a separate process. If a file takes longer than two minutes, uses too much memory (on Linux) or crashes, only that check fails. There are also limits on how often one person or internet address can connect. If your host puts its own server in front of this one, add `--proxies 1`. Otherwise all visitors share one limit.
 
-It is **not public yet**. It still needs a host, and a test with a real sign-in service.
+It is **not public yet**. It still needs a host. Google sign-in has been tested with a real Kinde account.
 
 ### Command line
 
@@ -220,7 +220,7 @@ Passwords for locked files are used once, kept in memory only, and never saved o
 python -m pytest
 ```
 
-There are 333 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, online visitors trying to reach each other's files, forged and reused sign-ins, files that never finish, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
+There are 335 tests. The ones for the AI model use a stand-in, so they need no download. They cover crashes halfway through a cleanup, full disks, files edited after a scan, online visitors trying to reach each other's files, forged and reused sign-ins, files that never finish, links that try to escape the folder, and requests from other websites. A few run only on Windows or only where links are allowed.
 
 To run them on Linux through Docker:
 
