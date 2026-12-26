@@ -1,0 +1,148 @@
+# Made-up examples for scripts/evaluate_meaning.py. Each block is one topic:
+#   1. an original   2. the same facts in different words
+#   3. a trap: same topic and similar words, but a different document
+# The first 12 topics are for choosing the threshold. The rest are for testing.
+
+The library will close at 6pm on Friday because the heating system is being repaired. Books due that day can be returned on Monday without a fine.
+Boiler maintenance means we are shutting our doors early this Friday, at six in the evening. If your loan ends then, bring it back after the weekend and you won't be charged.
+The library will open until 9pm on Friday for a poetry evening. Books by the visiting authors can be bought at the desk, and the heating system will be on.
+
+Our train was delayed for two hours by a fallen tree, so we missed the connecting flight. The airline put us on the next plane without asking for more money.
+A trunk blocking the railway held us up until it was too late to board the second leg of our trip. The carrier rebooked us free of charge.
+Our train was on time, but the connecting flight was cancelled by the airline because of fog. We asked for our money back and took the next train home.
+
+Regular exercise lowers blood pressure and helps people sleep better. Even a brisk half-hour walk each day makes a noticeable difference.
+Staying physically active is good for the heart and leads to more restful nights. You can see the benefit from just thirty minutes of fast walking daily.
+Regular checks of blood pressure help people spot problems early. Even a cheap home monitor makes a difference, and the test takes less than half a minute each day.
+
+The company hired forty new engineers this year to speed up work on its electric van. Production is expected to start next spring.
+To get its battery-powered delivery vehicle finished sooner, the firm recruited 40 extra technical staff over the past twelve months. Manufacturing should begin in a few months, once winter ends.
+The company let go of forty engineers this year after sales of its electric van fell. Production is expected to stop next spring.
+
+Water the tomato plants early in the morning and keep the leaves dry. Wet leaves in the evening encourage mould.
+Give your tomatoes a drink soon after sunrise, aiming at the soil rather than the foliage. Moisture left on them overnight invites fungus.
+Pick the tomatoes in the evening and keep them out of the fridge. Plants with yellow leaves in the morning usually need feeding.
+
+The school is replacing paper reports with an online portal where parents can see marks and attendance. Training sessions for families start in September.
+Mums and dads will soon check grades and absences on a website instead of receiving printed documents. Workshops showing households how to use it begin this autumn.
+The school is replacing the online portal's supplier after parents complained that marks were missing. Paper reports for families will be printed again until September.
+
+The museum returned three bronze statues to Nigeria after experts proved they had been stolen. A ceremony was held at the embassy.
+Following research showing the artworks were looted, a trio of metal sculptures has gone back to its West African homeland. Diplomats marked the handover with a formal event.
+The museum bought three bronze statues from a private collector after experts proved they were genuine. A new gallery will open for them in the spring.
+
+I am writing to complain about the washing machine I bought last month. It leaks every time I use it, and nobody has answered my emails.
+The laundry appliance you sold me a few weeks ago spills water on the floor during each cycle. I have contacted you repeatedly and heard nothing, which is unacceptable.
+I am writing to thank you for the washing machine I bought last month. It is quiet every time I use it, and your team answered my emails within a day.
+
+Interest rates were raised to 5 percent to slow inflation. Homeowners with variable mortgages will see their monthly payments go up.
+The central bank has made borrowing dearer, at five per cent, in an effort to calm rising prices. People whose housing loans track that figure will soon pay more.
+Interest rates were cut to 2 percent to encourage spending. Homeowners with fixed mortgages will see no change in their monthly payments.
+
+The hikers got lost when thick fog came down, and rescuers found them the next morning. They were cold but unhurt.
+A walking party spent the night on the mountain after losing its way in poor visibility. Search teams reached the group at dawn, chilled yet otherwise fine.
+The hikers set out in thick fog and reached the summit the next morning. They were cold, and one hurt an ankle on the way down.
+
+Turn off the power at the wall before you open the printer. Remove the empty cartridge by pressing the green lever.
+Unplug the machine first, then lift its lid. The used ink container comes out when you push down on the green catch.
+Turn on the printer at the wall and wait for the green light. If the cartridge is empty, order a new one before you print.
+
+The council plans to turn the old car park into a playground with swings and trees. Residents can give their views until the end of May.
+Local officials want a disused parking area to become a green space where children can play. Anyone living nearby may comment before June begins.
+The council plans to build a bigger car park next to the playground and cut down the old trees. Residents can apply for permits until the end of May.
+
+The bakery sells out of sourdough by ten o'clock most days. Ordering online the night before is the only way to be sure of a loaf.
+Their naturally leavened bread is usually gone by mid-morning. Reserve yours on the website the previous evening if you don't want to miss out.
+The bakery stopped selling sourdough last month because the flour became too dear. Ordering online now covers only cakes and rolls.
+
+Scientists found a new species of frog in the cloud forests of Ecuador. It is smaller than a fingernail and has bright orange feet.
+A tiny amphibian unknown to researchers until now has turned up in a misty South American woodland. It would fit on your fingertip, and its toes are vividly coloured.
+Scientists found that a species of frog in the forests of Ecuador is dying out. A fungus on its feet and skin is thought to be the cause.
+
+Please submit your expenses by the 25th of each month and attach a receipt for every item. Late claims will be paid in the following month.
+Staff must send in what they have spent no later than the 25th, with proof of purchase for each cost. Miss that date and you will be reimbursed four weeks later.
+Please submit your holiday requests by the 25th of each month and tell your manager. Late requests may be refused in the following month.
+
+The bridge was closed after inspectors discovered cracks in two of its supports. Drivers face a twelve-mile detour while repairs are carried out.
+Engineers checking the river crossing noticed damage to a pair of columns, so traffic has been stopped. Motorists must go the long way round, adding a dozen miles, until it is fixed.
+The bridge was opened after inspectors approved its two new supports. Drivers will save a twelve-mile detour, and a toll will pay for future repairs.
+
+She learned to play the violin at the age of four and gave her first concert at nine. By twenty she had recorded three albums.
+A child prodigy, she took up the instrument before starting school and performed in public while still in primary class. Three records followed before she turned 21.
+She began to teach the violin at the age of forty and gave free lessons for nine years. By then she had stopped recording albums and playing concerts.
+
+Drinking coffee late in the day can keep you awake because caffeine stays in the body for hours. Try switching to herbal tea after lunch.
+An afternoon espresso may ruin your sleep, since the stimulant takes a long time to wear off. From midday onwards, choose an infusion without it.
+Drinking coffee may protect the body against some diseases, a study of tea and coffee drinkers says. Caffeine did not seem to be the reason.
+
+The football club sold its star striker for 80 million pounds. Fans protested outside the stadium and called for the owner to resign.
+Supporters gathered at the ground demanding that the chairman step down after the team's top scorer left in an £80m deal.
+The football club signed a striker for 8 million pounds. Fans cheered outside the stadium, and the owner promised two more players.
+
+To reset your password, click the link in the email we sent you. The link stops working after one hour.
+We have mailed you a web address for choosing new login details. Use it within sixty minutes, or it will expire.
+To confirm your email address, click the link we sent you. Your password will stay the same, and the link works for one week.
+
+The restaurant was fined after inspectors found mice in the kitchen. It has since been cleaned and passed a second visit.
+Health officers penalised the eatery for a rodent problem where food is prepared. A follow-up check went well once the place had been scrubbed.
+The restaurant was praised after inspectors found the kitchen spotless. It has since won a second award and hired another chef.
+
+Heavy rain caused the river to burst its banks, flooding dozens of homes. Families spent the night in the school hall.
+Dozens of houses were under water after a downpour made the waterway overflow. Those forced out slept in a local gymnasium.
+Heavy rain filled the river again after months of drought, to the relief of dozens of farmers. Families had been collecting water from the school hall.
+
+The charity collected two tonnes of food for people who cannot afford groceries. Volunteers will deliver the parcels before Christmas.
+Two thousand kilos of supplies were donated to help households struggling to eat. Unpaid helpers are dropping off the boxes ahead of the festive season.
+The charity collected two tonnes of old clothes for its shops. Volunteers will sort the parcels after Christmas and sell the best items.
+
+Solar panels on the roof now provide a third of the hospital's electricity. The savings will pay for a new scanner.
+Around 33 percent of the medical centre's power comes from sunlight captured on top of the building. Money no longer spent on energy will fund imaging equipment.
+Solar panels will not be fitted to the hospital's roof because it is too weak. A third of the money will go towards a new scanner.
+
+The author spent ten years writing the novel, which follows three sisters during the war. It has been translated into twenty languages.
+This tale of a trio of female siblings in wartime took a decade to complete. Readers can now enjoy it in twenty different tongues.
+The author wrote the novel in ten weeks after a trip with her three sisters. It is set on a farm and will be translated next year.
+
+You should not mix bleach with other cleaning products, because the fumes can be deadly. Always open a window when you use it.
+Combining household disinfectants containing chlorine with different chemicals may release poisonous gas. Make sure the room has fresh air while you work.
+You should not use bleach on wool or silk, because it damages the cloth. Always test cleaning products on a hidden corner first.
+
+The city introduced free buses to reduce traffic and pollution. In the first year, passenger numbers doubled.
+Scrapping fares on public transport was meant to cut congestion and clean the air. Twice as many people were riding twelve months later.
+The city raised bus fares to pay for cleaner engines and less pollution. In the first year, passenger numbers fell and traffic grew.
+
+The dog was found forty miles from home, two weeks after it ran away from the park. A microchip helped the vet trace its owner.
+A missing pet turned up a fortnight later in a town far away. Staff at the animal clinic scanned its implant and reunited it with the family.
+The dog was found a new home two weeks after it was left at the park. The vet gave it a microchip and a check before its owner arrived.
+
+Our meeting has moved from Tuesday to Thursday at the same time. Please bring the budget figures for the second quarter.
+We will now get together two days later than planned, with the hour unchanged. Have the April to June spending numbers with you.
+Our meeting on Tuesday will go ahead at a different time. Please do not bring the budget figures, which are not ready for the second quarter.
+
+Children who read for pleasure do better at school, even in mathematics. Parents can help by keeping books around the house.
+Pupils that enjoy stories in their spare time get higher grades, including in number work. Families make this more likely by having plenty of novels at home.
+Children who play video games do no worse at school, a study found. Parents can help by keeping screens out of the bedroom at night.
+
+The factory cut its waste by selling leftover wood to a furniture maker. Almost nothing is sent to landfill now.
+Offcuts that used to be dumped are bought by a company producing tables and chairs. As a result, the plant throws hardly anything away.
+The factory cut its costs by buying cheaper wood from a furniture maker. Almost all of the waste is still sent to landfill.
+
+He resigned as treasurer after admitting that he had borrowed money from the club without permission. He has promised to pay it back by June.
+The man in charge of the society's finances stepped down when he confessed to taking its funds. The sum will be repaid before summer, he says.
+He was elected treasurer after helping the club borrow money for a new hall. He has promised to publish the accounts by June.
+
+Store the vaccine between two and eight degrees and never freeze it. Throw away any bottle that has been open for more than six hours.
+Keep the jab refrigerated, but do not let it turn to ice. Opened vials must be discarded after a quarter of a day.
+Store the frozen vaccine at minus seventy degrees until the day it is needed. Any bottle that is still closed can be kept for six months.
+
+The film tells the story of a chess champion who loses her memory. Critics praised the acting but thought it was too long.
+A grandmaster suffering from amnesia is at the centre of this picture. Reviewers loved the performances, though they felt it dragged on.
+The film tells the story of a chess club in a small prison. Critics thought the acting was poor but praised the music.
+
+Farmers say the late frost destroyed most of the apple crop. Shoppers can expect higher prices in the autumn.
+Cold weather in spring wiped out the majority of this year's orchard fruit, according to growers. It will cost more to buy from September.
+Farmers say the warm spring has produced a record apple crop. Shoppers can expect lower prices and larger fruit in the autumn.
+
+The new phone has a better camera and a battery that lasts two days. However, it costs more and has no headphone socket.
+Photos look sharper on the latest handset, and it runs for 48 hours between charges. On the downside, it is pricier and you cannot plug in wired earphones.
+The new phone is cheaper and has a headphone socket. However, the camera is no better, and the battery lasts less than a day.

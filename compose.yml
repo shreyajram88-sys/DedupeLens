@@ -1,0 +1,15 @@
+# The demo: "docker compose up", then open http://127.0.0.1:8400
+# It uses made-up files only. Nothing on your computer is shared with it.
+services:
+  demo:
+    build: .
+    image: dedupelens
+    ports:
+      - "127.0.0.1:8400:8400" # 127.0.0.1 keeps it off your network.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

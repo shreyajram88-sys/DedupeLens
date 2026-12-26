@@ -1,0 +1,9 @@
+# Only what the image needs. Everything else is ignored.
+*
+!pyproject.toml
+!README.md
+!src
+!scripts
+!tests
+**/__pycache__
+**/*.egg-info

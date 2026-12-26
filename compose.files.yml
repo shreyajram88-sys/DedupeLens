@@ -1,0 +1,27 @@
+# Use DedupeLens in Docker on one real folder. See "Use Docker on a real folder"
+# in the README. Everything outside that folder stays out of reach.
+name: dedupelens-files
+services:
+  app:
+    build: .
+    image: dedupelens
+    command: ["--allow", "/files"]
+    ports:
+      - "127.0.0.1:8400:8400"
+    volumes:
+      - type: bind
+        source: ${DEDUPELENS_FOLDER:?Set DEDUPELENS_FOLDER to the folder to scan}
+        target: /files
+        bind:
+          create_host_path: false # Docker Desktop on Windows may still create it.
+      - data:/data # Scan history and quarantine
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

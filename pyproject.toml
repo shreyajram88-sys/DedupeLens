@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dedupelens"
+version = "1.0.0"
+description = "Find exact and near-duplicate files, measure wasted space, and clean up safely."
+requires-python = ">=3.12"
+# The scanner and cleanup need only the standard library.
+dependencies = [
+    # Near-duplicate matching
+    "numpy>=2",
+    "pillow>=11",
+    "pypdf>=6",
+    # Old Word files, and files with a password
+    "cryptography>=43",
+    "msoffcrypto-tool>=5.4",
+    "olefile>=0.47",
+    # Text recognition built into Windows
+    "winrt-Windows.Data.Pdf>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Storage>=3.2; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=3.2; sys_platform == 'win32'",
+    "rapidfuzz>=3.8",
+    "scikit-learn>=1.5",
+    # Web dashboard
+    "fastapi>=0.115",
+    "python-multipart>=0.0.18",
+    "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+# Matching documents by meaning. tokenizers 1.0 changes the commands we use.
+meaning = ["onnxruntime>=1.24.2", "tokenizers>=0.20,<1"]
+dev = ["httpx2>=2", "pytest>=8"]
+
+[project.scripts]
+dedupelens = "dedupelens.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"dedupelens.api" = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]

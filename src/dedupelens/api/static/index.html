@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101012">
+  <meta name="description" content="Find duplicate and almost-duplicate files, and clean up safely.">
+  <title>DedupeLens</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" type="module"></script>
+</head>
+<body>
+  <!-- Icons, used with <use href="#i-name"> -->
+  <svg hidden>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v6M9 13.5h6"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M8 9h8M8 12h8M8 15h5"/></symbol>
+    <symbol id="i-file-up" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 17v-6M9.5 13.5 12 11l2.5 2.5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 5.5V11c0 4.6 2.9 8 7 10 4.1-2 7-5.4 7-10V5.500zM9 11.800l2.2 2.200L15.2 10"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 4v5h5M4.5 9A8.5 8.5 0 1 1 3.5 13M12 8v4.500l3 2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 4v5h-5M4 20v-5h5M19.5 9A8 8 0 0 0 5.5 7.500M4.5 15a8 8 0 0 0 14 1.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></symbol>
+  </svg>
+
+  <header class="top">
+    <h1><img src="/static/icon.svg" alt="" width="30" height="30"><span>Dedupe<b>Lens</b></span></h1>
+    <span class="version">v1.0</span>
+    <span id="ready" class="ready working">Starting</span>
+    <span id="freed" class="muted small"></span>
+    <nav>
+      <button id="install" class="small-button" hidden><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Install app</button>
+      <a href="https://github.com/shreyajram88-sys/DedupeLens#readme" target="_blank" rel="noopener">Docs</a>
+      <button id="shortcuts" class="plain">Keyboard Shortcuts</button>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <section>
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>New scan</h2>
+        <form id="scan-form">
+          <div class="field">
+            <input id="folder" class="mono" required autocomplete="off" spellcheck="false" placeholder="C:\Users\you\Downloads" aria-label="Folder to scan">
+            <button type="button" id="browse">Browse</button>
+          </div>
+          <button class="primary wide"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan folder</button>
+        </form>
+      </section>
+      <section>
+        <h2>Or check copies</h2>
+        <label id="drop" class="drop">
+          <svg class="icon" aria-hidden="true"><use href="#i-file-up"/></svg>
+          <b>Drop files to check copies</b>
+          <span class="muted small">or click to browse</span>
+          <input id="upload" type="file" multiple>
+        </label>
+        <p class="pill"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Scanning is read-only</p>
+      </section>
+      <section>
+        <h2><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>History</h2>
+        <ul id="history"></ul>
+      </section>
+    </aside>
+
+    <main>
+      <p id="status" role="status" hidden></p>
+      <section id="empty" class="empty" hidden>
+        <h2>Find out what is taking up space twice</h2>
+        <p class="muted">Choose a folder and scan it. You'll see every duplicate before anything is changed.</p>
+        <button id="samples">Try it with sample files</button>
+      </section>
+
+      <div id="results" hidden>
+        <div class="heading">
+          <h2 id="scan-title" class="mono"></h2>
+          <button id="rescan" class="small-button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Rescan</button>
+          <p id="scan-details" class="muted"></p>
+        </div>
+        <dl id="tiles" class="tiles"></dl>
+        <div id="space"></div>
+        <details id="errors" hidden><summary></summary><ul></ul></details>
+      </div>
+
+      <div id="tabs" class="tabs" role="tablist" hidden>
+        <button role="tab" id="tab-exact" aria-controls="panel-exact">Exact duplicates <span id="count-exact" class="count"></span></button>
+        <button role="tab" id="tab-similar" aria-controls="panel-similar">Near-duplicates <span id="count-similar" class="count" hidden></span></button>
+        <button role="tab" id="tab-undo" aria-controls="panel-undo">Undo <span id="count-undo" class="count"></span></button>
+      </div>
+      <section id="panel-exact" role="tabpanel" aria-labelledby="tab-exact" hidden></section>
+      <section id="panel-similar" role="tabpanel" aria-labelledby="tab-similar" hidden></section>
+      <section id="panel-undo" role="tabpanel" aria-labelledby="tab-undo" hidden></section>
+    </main>
+  </div>
+
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <noscript>DedupeLens needs JavaScript to run.</noscript>
+</body>
+</html>
