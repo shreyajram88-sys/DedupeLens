@@ -61,7 +61,7 @@ def test_nothing_works_before_signing_in(new_client):
     client.get("/")
 
     assert client.get("/api/about").json() == {
-        "online": True, "sign_in": True, "person": None,
+        "online": True, "sign_in": True, "person": None, "upload_mb": 100,
     }
     assert client.get("/api/scans").status_code == 401
     assert client.post("/api/samples").status_code == 401

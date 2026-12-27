@@ -178,3 +178,52 @@ def test_command_line_lists_photos_with_their_sizes(folder, capsys):
     assert "Similar photos: 1 pair(s)" in output
     assert "640 x 480" in output and "320 x 240" in output
     assert "0 near-duplicate" in output
+
+
+# --- Huge photos on a small computer -------------------------------------------
+
+
+def stripes(path, size=(300, 200)):
+    picture = Image.linear_gradient("L").resize(size).rotate(90).convert("RGB")
+    picture.save(path)
+    return path
+
+
+def test_a_photo_that_ran_out_of_memory_is_tried_again_alone(tmp_path, monkeypatch):
+    paths = [stripes(tmp_path / f"{n}.png") for n in range(4)]
+    real, failed = photos.fingerprint, []
+
+    def crowded(path):
+        if path == paths[1] and not failed:
+            failed.append(path)
+            raise MemoryError
+        return real(path)
+
+    monkeypatch.setattr(photos, "fingerprint", crowded)
+    used, skipped = [], []
+    prints = photos.fingerprint_all(paths, used, skipped)
+
+    assert failed and not skipped
+    assert sorted(used) == paths
+    assert len(prints) == 4
+
+
+def test_a_photo_that_never_fits_is_not_called_damaged(tmp_path, monkeypatch):
+    def too_big(path):
+        raise MemoryError
+
+    monkeypatch.setattr(photos, "fingerprint", too_big)
+    skipped = []
+    photos.fingerprint_all([stripes(tmp_path / "a.png")], [], skipped)
+
+    assert "too large" in skipped[0].message.lower()
+
+
+def test_preview_can_refuse_photos_that_need_too_much_memory(tmp_path):
+    png = stripes(tmp_path / "a.png", (3000, 2000))
+    jpeg = stripes(tmp_path / "a.jpg", (3000, 2000))
+
+    with pytest.raises(ValueError, match="preview"):
+        photos.make_thumbnail(png, max_pixels=1_000_000)
+    # A JPEG can be opened at a smaller size, so it needs far less.
+    assert photos.make_thumbnail(jpeg, max_pixels=1_000_000)

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dedupelens.api import online
+from dedupelens.api.limits import Sizes
 from dedupelens.api.online import COOKIE, Visitors, create_online_app
 
 ADDRESS = "https://files.example.com"
@@ -15,8 +16,13 @@ SECRET = "the secret plan for the harbour wall and the old lighthouse"
 
 
 @pytest.fixture
-def app(data_dir):
-    return create_online_app(data_dir / "visitors", ["files.example.com"])
+def sizes():
+    return Sizes()
+
+
+@pytest.fixture
+def app(data_dir, sizes):
+    return create_online_app(data_dir / "visitors", ["files.example.com"], sizes=sizes)
 
 
 @pytest.fixture
@@ -238,8 +244,8 @@ def test_files_from_before_a_restart_are_deleted(data_dir):
 # --- One visitor cannot use everything up --------------------------------------
 
 
-def test_each_visitor_has_a_storage_limit(alice, bob, monkeypatch):
-    monkeypatch.setattr(online, "MAX_VISITOR_BYTES", 2 * online.SMALLEST_CHARGE)
+@pytest.mark.parametrize("sizes", [Sizes(visitor=2 * online.SMALLEST_CHARGE)])
+def test_each_visitor_has_a_storage_limit(alice, bob):
     upload(alice, "one.txt")
     upload(alice, "two.txt")
 
@@ -250,8 +256,8 @@ def test_each_visitor_has_a_storage_limit(alice, bob, monkeypatch):
     upload(bob, "bob.txt")
 
 
-def test_all_visitors_together_have_a_storage_limit(alice, bob, monkeypatch):
-    monkeypatch.setattr(online, "MAX_TOTAL_BYTES", online.SMALLEST_CHARGE)
+@pytest.mark.parametrize("sizes", [Sizes(total=online.SMALLEST_CHARGE)])
+def test_all_visitors_together_have_a_storage_limit(alice, bob):
     upload(alice, "one.txt")
 
     assert send(bob, "two.txt").status_code == 503
@@ -302,5 +308,5 @@ def test_slow_features_are_off_online(alice, monkeypatch):
 
 def test_page_is_told_which_version_it_is(alice):
     assert alice.get("/api/about").json() == {
-        "online": True, "sign_in": False, "person": None,
+        "online": True, "sign_in": False, "person": None, "upload_mb": 100,
     }

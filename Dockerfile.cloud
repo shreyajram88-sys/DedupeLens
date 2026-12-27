@@ -1,0 +1,15 @@
+# The online version, for Google Cloud Run. See docs/DEPLOY.md.
+# It has no text recognition, because that is off online. This keeps it small.
+FROM python:3.13-slim
+ENV PYTHONUNBUFFERED=1 PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install .
+RUN useradd --uid 1000 --create-home app && install -d -o app -g app /data
+USER app
+ENV DEDUPELENS_HOME=/data
+# The host sets PORT. Everyone reaches the app through one of the host's own servers.
+ENTRYPOINT ["dedupelens", "online", "--host", "0.0.0.0", "--proxies", "1"]
+# Must match the memory chosen on the host.
+CMD ["--memory", "2048"]

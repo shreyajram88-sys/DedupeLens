@@ -31,7 +31,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import isolated, limits
 from .app import STATIC, add_pages, create_app
 from .jobs import JobRunner, TooBusy
-from .limits import Limiter, address_of, refuse
+from .limits import MB, Limiter, Sizes, address_of, refuse
 from .security import guard_requests
 from .sign_in import START_SECONDS, Person, SignIn, SignInError
 
@@ -44,9 +44,8 @@ TOKEN = re.compile(r"[\w-]{43}", re.ASCII)
 KEEP_SECONDS = 60 * 60  # After the last request.
 SWEEP_SECONDS = 60
 MAX_VISITORS = 100
-MAX_VISITOR_BYTES = 200 * 1024 * 1024
-MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
-SMALLEST_CHARGE = 1024 * 1024  # So thousands of tiny uploads also reach the limit.
+MAX_OTHER_BYTES = 64 * 1024  # For requests that are not uploads.
+SMALLEST_CHARGE = MB  # So thousands of tiny uploads also reach the limit.
 WORKERS = 2
 
 __all__ = ["COOKIE", "Full", "TooBusy", "Visitors", "create_online_app"]
@@ -79,7 +78,9 @@ class Visitors:
         root: Path,
         host_names: list[str],
         clock: Callable[[], float] = time.monotonic,
+        sizes: Sizes | None = None,
     ) -> None:
+        self._sizes = sizes or Sizes()
         self._root = Path(root).resolve()
         self._host_names = host_names
         self._clock = clock
@@ -108,11 +109,11 @@ class Visitors:
         """Count an upload before it is accepted, so the disk cannot fill up."""
         size = max(size, SMALLEST_CHARGE)
         with self._lock:
-            if space.used_bytes + size > MAX_VISITOR_BYTES:
-                limit = MAX_VISITOR_BYTES // (1024 * 1024)
+            if space.used_bytes + size > self._sizes.visitor:
+                limit = self._sizes.visitor // MB
                 raise Full(f"That is over your {limit} MB. Delete your files first.", 413)
             everyone = [*self._spaces.values(), *self._leaving]
-            if sum(other.used_bytes for other in everyone) + size > MAX_TOTAL_BYTES:
+            if sum(other.used_bytes for other in everyone) + size > self._sizes.total:
                 raise Full("DedupeLens is full right now. Please try again later.")
             space.used_bytes += size
 
@@ -150,7 +151,14 @@ class Visitors:
         folder = self._root / secrets.token_hex(16)
         folder.mkdir(parents=True)
         jobs = JobRunner(self._pool, max_running=1)
-        app = create_app(folder, [], jobs, self._host_names, online=True)
+        app = create_app(
+            folder,
+            [],
+            jobs,
+            self._host_names,
+            online=True,
+            task_memory=self._sizes.task,
+        )
         return Space(folder, app, jobs, self._clock())
 
     def _make_room(self) -> None:
@@ -212,13 +220,15 @@ def create_online_app(
     host_names: list[str],
     sign_in: SignIn | None = None,
     proxies: int = 0,
+    sizes: Sizes | None = None,
 ) -> FastAPI:
     """Without "sign_in", every browser is a separate guest. That is for testing.
 
     "proxies" is how many of the host's own servers stand between visitors and us.
     """
     limiter = Limiter()
-    visitors = Visitors(folder, host_names)
+    sizes = sizes or Sizes()
+    visitors = Visitors(folder, host_names, sizes=sizes)
     sessions = Sessions()
 
     def find_visitor(request: Request) -> str | None:
@@ -261,7 +271,13 @@ def create_online_app(
             visitor = find_visitor(request)
             if visitor and not wait:
                 wait = limiter.wait_time("check", visitor, *limits.CHECKS)
-        return refuse(wait) if wait else await call_next(request)
+        if wait:
+            return refuse(wait)
+        most = sizes.upload if request.url.path == "/api/uploads" else MAX_OTHER_BYTES
+        if _size(request) > most:
+            limit = f"{most // MB} MB" if most >= MB else f"{most // 1024} KB"
+            return JSONResponse({"detail": f"Too large. The limit is {limit}."}, 413)
+        return await call_next(request)
 
     @app.get("/", include_in_schema=False)
     def dashboard(request: Request) -> FileResponse:
@@ -280,6 +296,7 @@ def create_online_app(
             "online": True,
             "sign_in": sign_in is not None,
             "person": person and {"name": person.name, "email": person.email},
+            "upload_mb": sizes.upload // MB,
         }
 
     if sign_in is not None:
@@ -306,7 +323,7 @@ def create_online_app(
             return
         try:
             if request.method == "POST" and request.url.path in ("/api/uploads", "/api/samples"):
-                visitors.charge(space, int(request.headers.get("content-length", 0)))
+                visitors.charge(space, _size(request))
             await space.app(scope, receive, send)
         except Full as error:
             await _refuse(error)(scope, receive, send)
@@ -315,6 +332,11 @@ def create_online_app(
 
     app.mount("/", send_to_own_space)  # Everything not listed above.
     return app
+
+
+def _size(request: Request) -> int:
+    size = request.headers.get("content-length", "0")
+    return int(size) if size.isascii() and size.isdigit() else 0
 
 
 def _is_check(request: Request) -> bool:

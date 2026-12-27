@@ -6,6 +6,7 @@ import shutil
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -29,8 +30,9 @@ MAX_GROUPS_SHOWN = 500
 MAX_UPLOADED_FILES = 200
 MAX_PLANS_REMEMBERED = 50
 CONFIRMATION_WORD = "DELETE"
-# Opening a huge photo can take hundreds of megabytes, so only two at a time.
-photo_turns = threading.Semaphore(2)
+# Opening a huge photo can take hundreds of megabytes, so only one at a time.
+photo_turns = threading.Semaphore(1)
+MAX_PREVIEW_PIXELS = 25_000_000  # Online, where all visitors share the memory.
 SAMPLES_PREFIX = "samples-"
 
 
@@ -82,6 +84,7 @@ def create_app(
     jobs: JobRunner | None = None,
     host_names: list[str] | None = None,
     online: bool = False,
+    task_memory: int | None = None,
 ) -> FastAPI:
     """Make the dashboard for one person. The online version makes one per visitor."""
     data_dir = Path(data_dir).resolve()
@@ -90,7 +93,7 @@ def create_app(
     plans: dict[str, CleanupPlan] = {}
 
     # Strangers' files are read in a separate process, which can be stopped.
-    run_task = isolated.run if online else tasks.run
+    run_task = partial(isolated.run, memory=task_memory) if online else tasks.run
 
     def open_service() -> Service:
         return Service(data_dir, recover=False)
@@ -296,7 +299,10 @@ def create_app(
         path = resolve_allowed(str(path), may_open)
         try:
             with photo_turns:
-                data = make_thumbnail(path)
+                if online:
+                    data = make_thumbnail(path, MAX_PREVIEW_PIXELS)
+                else:
+                    data = make_thumbnail(path)
         except Exception:  # Moved, deleted or damaged since the scan.
             raise NotFoundError("That photo can no longer be opened") from None
         return Response(data, media_type="image/jpeg")

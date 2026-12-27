@@ -28,6 +28,7 @@ MIN_CONTRAST = 8  # Out of 255. Below this, the picture is one plain colour.
 PREVIEW_SIZE = 480
 WORKERS = 4  # Pictures are large in memory, so only a few are opened at once.
 ROWS_AT_ONCE = 512
+OUT_OF_MEMORY = "Too large to open with the memory available here"
 
 
 def open_photo(path: Path) -> Image.Image:
@@ -44,7 +45,7 @@ def fingerprint(path: Path) -> int | None:
     with open_photo(path) as photo:
         # JPEGs can be unpacked at a smaller size, which is much faster.
         photo.draft("L", (256, 256))
-        photo = ImageOps.exif_transpose(photo)  # Turn it the way it is displayed.
+        ImageOps.exif_transpose(photo, in_place=True)  # The way it is displayed.
         grey = _on_white(photo).convert("L")
     small = grey.resize((GRID + 1, GRID), Image.Resampling.LANCZOS)
     pixels = np.asarray(small, dtype=np.int16)
@@ -74,6 +75,8 @@ def fingerprint_all(
             return path, fingerprint(path), ""
         except ValueError as error:
             return path, None, str(error)
+        except MemoryError:
+            return path, None, OUT_OF_MEMORY
         except OSError as error:
             return path, None, error.strerror or "Not a readable photo"
         except Exception:  # Damaged photos fail in many ways, and none may stop us.
@@ -82,12 +85,15 @@ def fingerprint_all(
     prints = []
     photos = [path for path in paths if path.suffix.lower() in PHOTO_TYPES]
     with ThreadPoolExecutor(WORKERS) as pool:
-        for path, bits, problem in pool.map(attempt, photos):
-            if problem:
-                skipped.append(ScanError(path, problem))
-            elif bits is not None:
-                used.append(path)
-                prints.append(bits)
+        results = list(pool.map(attempt, photos))
+    for path, bits, problem in results:
+        if problem == OUT_OF_MEMORY:  # Several were open at once. Try it alone.
+            path, bits, problem = attempt(path)
+        if problem:
+            skipped.append(ScanError(path, problem))
+        elif bits is not None:
+            used.append(path)
+            prints.append(bits)
     return prints
 
 
@@ -118,11 +124,14 @@ def describe_photo(path: Path) -> str:
     return f"{width} x {height}, {readable}"
 
 
-def make_thumbnail(path: Path) -> bytes:
+def make_thumbnail(path: Path, max_pixels: int = MAX_PIXELS) -> bytes:
     """Return a small JPEG. Details such as where a photo was taken are left out."""
     with open_photo(path) as photo:
         photo.draft("RGB", (PREVIEW_SIZE, PREVIEW_SIZE))
-        photo = _on_white(ImageOps.exif_transpose(photo)).convert("RGB")
+        if photo.width * photo.height > max_pixels:
+            raise ValueError("Too large to preview")
+        ImageOps.exif_transpose(photo, in_place=True)
+        photo = _on_white(photo).convert("RGB")
     photo.thumbnail((PREVIEW_SIZE, PREVIEW_SIZE))
     output = io.BytesIO()
     photo.save(output, "JPEG", quality=80)

@@ -1,6 +1,7 @@
 """Command-line interface. It prints results; the service does the real work."""
 
 import argparse
+import os
 import socket
 import sys
 import tempfile
@@ -311,22 +312,28 @@ def run_website(args: argparse.Namespace) -> int:
     try:
         if args.command == "set-up-sign-in":
             return run_set_up_sign_in(data_dir)
-        return run_online(args.domain, args.host, args.port, args.proxies, data_dir)
-    except SignInError as error:
+        return run_online(args, data_dir)
+    except (SignInError, ValueError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
 
-def run_online(
-    host_names: list[str] | None, host: str, port: int, proxies: int, data_dir: Path
-) -> int:
+def run_online(args: argparse.Namespace, data_dir: Path) -> int:
     import uvicorn
 
+    from .api.limits import Sizes
     from .api.online import create_online_app
     from .api.sign_in import SignIn, SignInError, load_settings
 
-    is_public = host_names is not None
-    names = host_names or ["127.0.0.1", "localhost"]
+    # Hosts such as Google Cloud Run pass settings through the environment.
+    port = args.port or int(os.environ.get("PORT") or 8400)
+    given = args.domain or os.environ.get("DEDUPELENS_DOMAIN", "").split(",")
+    # An address copied from the browser also has "https://" and "/" around the name.
+    domains = [d.strip().removeprefix("https://").strip("/") for d in given if d.strip()]
+    sizes = Sizes.for_memory(args.memory) if args.memory else Sizes()
+
+    is_public = bool(domains)
+    names = domains or ["127.0.0.1", "localhost"]
     address = f"https://{names[0]}" if is_public else f"http://127.0.0.1:{port}"
     settings = load_settings(data_dir)
     if settings is None and is_public:
@@ -335,11 +342,11 @@ def run_online(
     print(f"DedupeLens online is starting at {address}")
     print(f"Sign-in: {settings.issuer if settings else 'not set up, so visitors are guests'}")
     print("Keep this window open while you use it. Press Ctrl+C to stop it.")
-    app = create_online_app(data_dir / "visitors", names, sign_in, proxies)
+    app = create_online_app(data_dir / "visitors", names, sign_in, args.proxies, sizes)
     # "Server: uvicorn" would only help someone looking for a way in.
     uvicorn.run(
         app,
-        host=host,
+        host=args.host,
         port=port,
         log_level="warning",
         server_header=False,
@@ -472,11 +479,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="NAME",
         help="address people will use, such as files.example.com; can be repeated "
-        "(default: this computer only)",
+        "(default: $DEDUPELENS_DOMAIN, or this computer only)",
     )
     online.add_argument("--host", default="127.0.0.1", help="address to listen on")
-    online.add_argument("--port", type=int, default=8400)
-
+    online.add_argument("--port", type=int, help="default: $PORT, or 8400")
+    online.add_argument(
+        "--memory",
+        type=int,
+        metavar="MB",
+        help="stay within this much memory, on a host that keeps files in memory",
+    )
     online.add_argument(
         "--proxies",
         type=int,

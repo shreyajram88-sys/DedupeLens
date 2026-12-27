@@ -466,7 +466,7 @@ function drawPhotos(similar) {
   const side = (number, name, { file, text }) => {
     const preview = h("img", { alt: `Preview of ${file}`, loading: "lazy" });
     preview.onerror = () =>
-      preview.replaceWith(h("p", { className: "no-preview muted small", textContent: "No preview. The file may have moved." }));
+      preview.replaceWith(h("p", { className: "no-preview muted small", textContent: "No preview for this photo." }));
     preview.src = `/api/scans/${state.scan.id}/photos/${number}/${name}?v=${version}`;
     return h("div", {},
       preview,
@@ -771,6 +771,14 @@ $("rescan").onclick = () => scanFolder(state.scan.folder);
 $("samples").onclick = loadSamples;
 
 function uploadFiles(files) {
+  const total = [...files].reduce((sum, file) => sum + file.size, 0);
+  if (state.uploadMb && total > (state.uploadMb - 0.1) * 1024 * 1024) {
+    setStatus(
+      `Those files are ${formatSize(total)} together. You can check up to ${state.uploadMb} MB at a time.`,
+      "error",
+    );
+    return;
+  }
   const form = new FormData();
   for (const file of files) form.append("files", file);
   if (form.has("files")) {
@@ -878,7 +886,7 @@ function setUpOnline() {
   $("upload-title").textContent = "Check your files";
   $("promise").textContent = "Private, and deleted after an hour";
   $("intro").textContent =
-    "Choose up to 200 files (100 MB) from your phone or computer. You'll see which ones are copies. " +
+    `Choose up to 200 files (${state.uploadMb} MB) from your phone or computer. You'll see which ones are copies. ` +
     "Other visitors can't see them, and they are deleted an hour after you leave.";
 }
 
@@ -921,6 +929,7 @@ const SIGN_IN_PROBLEMS = {
 run("Loading", async () => {
   const about = await api("/api/about");
   state.online = about.online;
+  state.uploadMb = about.upload_mb;
   state.person = about.person;
   const problem = SIGN_IN_PROBLEMS[new URLSearchParams(location.search).get("sign-in")];
   if (location.search) history.replaceState(null, "", "/"); // So a reload is clean.

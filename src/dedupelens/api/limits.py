@@ -5,6 +5,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi.responses import JSONResponse
@@ -16,6 +17,34 @@ SIGN_INS = (60, 10 * 60)
 CHECKS = (60, 60 * 60)  # Uploads, sample files and comparisons, for one person.
 CHECKS_PER_ADDRESS = (300, 60 * 60)
 MAX_REMEMBERED = 50_000
+MB = 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Sizes:
+    """How many bytes the online version may use."""
+
+    upload: int = 100 * MB  # One upload.
+    visitor: int = 200 * MB  # Everything one visitor has here.
+    total: int = 2048 * MB  # Everything from everyone.
+    task: int = 1024 * MB  # Memory for each process that reads files. Linux only.
+
+    @classmethod
+    def for_memory(cls, megabytes: int) -> "Sizes":
+        """For a host such as Google Cloud Run, which has no disk.
+
+        Files are kept in memory there. If the total ran out, the host would stop the
+        whole app, so the shares below must fit even when all are used up at once.
+        """
+        if megabytes < 1024:
+            raise ValueError("DedupeLens needs at least 1024 MB of memory")
+        total = megabytes * 15 // 100
+        return cls(
+            upload=30 * MB,  # Cloud Run refuses requests over 32 MB.
+            visitor=min(total, 100) * MB,
+            total=total * MB,
+            task=megabytes * 25 // 100 * MB,
+        )
 
 
 class Limiter:

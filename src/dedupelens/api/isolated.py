@@ -27,13 +27,13 @@ running: set[subprocess.Popen] = set()
 _lock = threading.Lock()
 
 
-def run(name: str, data_dir: Path, **options: Any) -> dict:
+def run(name: str, data_dir: Path, memory: int | None = None, **options: Any) -> dict:
     """Do the same as tasks.run(), but in another process."""
     request = {
         "name": name,
         "data_dir": str(data_dir),
         "options": options,
-        "memory": MEMORY_LIMIT,
+        "memory": memory or MEMORY_LIMIT,
     }
     process = subprocess.Popen(
         COMMAND,
